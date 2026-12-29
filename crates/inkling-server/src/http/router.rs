@@ -70,6 +70,10 @@ pub fn build_router(state: AppState) -> Router {
         .with_state(state)
         .merge(mcp)
         .fallback_service(connect.into_axum_service())
+        .layer(middleware::from_fn_with_state(
+            host_state.clone(),
+            refuse_stale_token_health_checks,
+        ))
         .layer(middleware::from_fn(enforce_route_body_limits_middleware))
         .layer(middleware::from_fn_with_state(
             host_state,
@@ -177,6 +181,27 @@ async fn enforce_route_body_limits_middleware(req: Request<Body>, next: Next) ->
             .await;
     }
 
+    next.run(req).await
+}
+
+/// A health check that names a token is asking whether that token still works, which is how
+/// the extension learns it was disconnected. One without a token stays a plain health check.
+async fn refuse_stale_token_health_checks(
+    State(state): State<AppState>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
+    if req.uri().path() == "/grpc.health.v1.Health/Check"
+        && let Some(token) = req
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(crate::auth::extract_bearer_token)
+        && !state.verify_pairing_token(token)
+        && !state.extension.verify(token)
+    {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     next.run(req).await
 }
 

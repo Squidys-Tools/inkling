@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  captureCompanionPort,
   captureReceiverPorts,
-  deliveryPortsToTry,
   isAllowedServerEndpointUrl,
   isPairingToken,
   portsToTry,
@@ -63,18 +61,11 @@ describe("inkling-extension Connect-RPC transport", () => {
     expect(found).toEqual({ state: "connected", port: 41930 });
   });
 
-  test("prioritizes known receiver port in portsToTry and deliveryPortsToTry", () => {
+  test("tries the port that last answered first", () => {
+    const [first, second, third] = captureReceiverPorts;
     expect(portsToTry(undefined)).toEqual(captureReceiverPorts);
     expect(portsToTry(99999)).toEqual(captureReceiverPorts);
-    expect(portsToTry(41932)).toEqual([41932, 41930, 41931, 41933, 41934]);
-    expect(deliveryPortsToTry(41933)).toEqual([
-      captureCompanionPort,
-      41933,
-      41930,
-      41931,
-      41932,
-      41934,
-    ]);
+    expect(portsToTry(third)).toEqual([third, first, second]);
   });
 
   test("validates ASCII alphanumeric bearer pairing tokens strictly", () => {

@@ -182,10 +182,25 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
     match route {
         DeepLinkRoute::Save => {
             let raw_url = param("url").ok_or(DeepLinkError::MissingParam("url"))?;
-            Ok(DeepLinkIntent::SaveUrl {
-                url: resolve_target_url(&parsed, &raw_url)?,
-                title: param("title"),
-            })
+            let url = resolve_target_url(&parsed, &raw_url)?;
+            // The extension's link carries a selection for a quote, and an address for an image.
+            if let Some(body) = param("selection") {
+                Ok(DeepLinkIntent::SaveQuote {
+                    body,
+                    attribution: param("title"),
+                    source_url: Some(url),
+                })
+            } else if let Some(image) = param("image") {
+                Ok(DeepLinkIntent::SaveUrl {
+                    url: resolve_target_url(&parsed, &image)?,
+                    title: param("alt"),
+                })
+            } else {
+                Ok(DeepLinkIntent::SaveUrl {
+                    url,
+                    title: param("title"),
+                })
+            }
         }
         DeepLinkRoute::Note => {
             let body = param("body")
@@ -501,5 +516,36 @@ mod tests {
                 "target={bad_target}"
             );
         }
+    }
+
+    #[test]
+    fn the_extensions_capture_link_keeps_its_quote_or_image() {
+        let quote = parse_deeplink(
+            "inkling://capture?url=https%3A%2F%2Fexample.com%2Fa&title=Example&selection=Stay+curious&via=extension",
+        );
+        assert_eq!(
+            quote,
+            Ok(DeepLinkIntent::SaveQuote {
+                body: "Stay curious".to_owned(),
+                attribution: Some("Example".to_owned()),
+                source_url: Some("https://example.com/a".to_owned()),
+            })
+        );
+        let image = parse_deeplink(
+            "inkling://capture?url=https%3A%2F%2Fexample.com%2Fa&image=https%3A%2F%2Fexample.com%2Fb.png&alt=Loaf&via=extension",
+        );
+        assert_eq!(
+            image,
+            Ok(DeepLinkIntent::SaveUrl {
+                url: "https://example.com/b.png".to_owned(),
+                title: Some("Loaf".to_owned()),
+            })
+        );
+        assert!(
+            parse_deeplink(
+                "inkling://capture?url=https%3A%2F%2Fexample.com&image=file%3A%2F%2F%2Fetc%2Fpasswd"
+            )
+            .is_err()
+        );
     }
 }

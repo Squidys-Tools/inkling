@@ -353,6 +353,361 @@ impl ::buffa::Enumeration for UpdateStatus {
         ]
     }
 }
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum ScreenCaptureStatus {
+    SCREEN_CAPTURE_STATUS_UNSPECIFIED = 0i32,
+    SCREEN_CAPTURE_STATUS_CAPTURED = 1i32,
+    SCREEN_CAPTURE_STATUS_CANCELED = 2i32,
+    /// macOS has not given inkling screen recording.
+    SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION = 3i32,
+    SCREEN_CAPTURE_STATUS_UNAVAILABLE = 4i32,
+}
+impl ScreenCaptureStatus {
+    ///Idiomatic alias for [`Self::SCREEN_CAPTURE_STATUS_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::SCREEN_CAPTURE_STATUS_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::SCREEN_CAPTURE_STATUS_CAPTURED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Captured: Self = Self::SCREEN_CAPTURE_STATUS_CAPTURED;
+    ///Idiomatic alias for [`Self::SCREEN_CAPTURE_STATUS_CANCELED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Canceled: Self = Self::SCREEN_CAPTURE_STATUS_CANCELED;
+    ///Idiomatic alias for [`Self::SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const NeedsPermission: Self = Self::SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION;
+    ///Idiomatic alias for [`Self::SCREEN_CAPTURE_STATUS_UNAVAILABLE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unavailable: Self = Self::SCREEN_CAPTURE_STATUS_UNAVAILABLE;
+}
+impl ::core::default::Default for ScreenCaptureStatus {
+    fn default() -> Self {
+        Self::SCREEN_CAPTURE_STATUS_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for ScreenCaptureStatus {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ScreenCaptureStatus {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = ScreenCaptureStatus;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ",
+                        stringify!(ScreenCaptureStatus)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<ScreenCaptureStatus, E> {
+                <ScreenCaptureStatus as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<ScreenCaptureStatus, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ScreenCaptureStatus as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<ScreenCaptureStatus, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ScreenCaptureStatus as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<ScreenCaptureStatus, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ScreenCaptureStatus {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for ScreenCaptureStatus {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_CAPTURED),
+            2i32 => ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_CANCELED),
+            3i32 => {
+                ::core::option::Option::Some(
+                    Self::SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION,
+                )
+            }
+            4i32 => ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_UNAVAILABLE),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::SCREEN_CAPTURE_STATUS_UNSPECIFIED => {
+                "SCREEN_CAPTURE_STATUS_UNSPECIFIED"
+            }
+            Self::SCREEN_CAPTURE_STATUS_CAPTURED => "SCREEN_CAPTURE_STATUS_CAPTURED",
+            Self::SCREEN_CAPTURE_STATUS_CANCELED => "SCREEN_CAPTURE_STATUS_CANCELED",
+            Self::SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION => {
+                "SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION"
+            }
+            Self::SCREEN_CAPTURE_STATUS_UNAVAILABLE => {
+                "SCREEN_CAPTURE_STATUS_UNAVAILABLE"
+            }
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "SCREEN_CAPTURE_STATUS_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_UNSPECIFIED)
+            }
+            "SCREEN_CAPTURE_STATUS_CAPTURED" => {
+                ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_CAPTURED)
+            }
+            "SCREEN_CAPTURE_STATUS_CANCELED" => {
+                ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_CANCELED)
+            }
+            "SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION" => {
+                ::core::option::Option::Some(
+                    Self::SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION,
+                )
+            }
+            "SCREEN_CAPTURE_STATUS_UNAVAILABLE" => {
+                ::core::option::Option::Some(Self::SCREEN_CAPTURE_STATUS_UNAVAILABLE)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::SCREEN_CAPTURE_STATUS_UNSPECIFIED,
+            Self::SCREEN_CAPTURE_STATUS_CAPTURED,
+            Self::SCREEN_CAPTURE_STATUS_CANCELED,
+            Self::SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION,
+            Self::SCREEN_CAPTURE_STATUS_UNAVAILABLE,
+        ]
+    }
+}
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum ScreenshotChoiceKind {
+    SCREENSHOT_CHOICE_KIND_UNSPECIFIED = 0i32,
+    SCREENSHOT_CHOICE_KIND_REGION = 1i32,
+    SCREENSHOT_CHOICE_KIND_SCREEN = 2i32,
+    SCREENSHOT_CHOICE_KIND_CANCEL = 3i32,
+}
+impl ScreenshotChoiceKind {
+    ///Idiomatic alias for [`Self::SCREENSHOT_CHOICE_KIND_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::SCREENSHOT_CHOICE_KIND_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::SCREENSHOT_CHOICE_KIND_REGION`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Region: Self = Self::SCREENSHOT_CHOICE_KIND_REGION;
+    ///Idiomatic alias for [`Self::SCREENSHOT_CHOICE_KIND_SCREEN`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Screen: Self = Self::SCREENSHOT_CHOICE_KIND_SCREEN;
+    ///Idiomatic alias for [`Self::SCREENSHOT_CHOICE_KIND_CANCEL`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Cancel: Self = Self::SCREENSHOT_CHOICE_KIND_CANCEL;
+}
+impl ::core::default::Default for ScreenshotChoiceKind {
+    fn default() -> Self {
+        Self::SCREENSHOT_CHOICE_KIND_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for ScreenshotChoiceKind {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ScreenshotChoiceKind {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = ScreenshotChoiceKind;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ",
+                        stringify!(ScreenshotChoiceKind)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<ScreenshotChoiceKind, E> {
+                <ScreenshotChoiceKind as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<ScreenshotChoiceKind, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ScreenshotChoiceKind as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<ScreenshotChoiceKind, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ScreenshotChoiceKind as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<ScreenshotChoiceKind, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ScreenshotChoiceKind {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for ScreenshotChoiceKind {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => {
+                ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_UNSPECIFIED)
+            }
+            1i32 => ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_REGION),
+            2i32 => ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_SCREEN),
+            3i32 => ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_CANCEL),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::SCREENSHOT_CHOICE_KIND_UNSPECIFIED => {
+                "SCREENSHOT_CHOICE_KIND_UNSPECIFIED"
+            }
+            Self::SCREENSHOT_CHOICE_KIND_REGION => "SCREENSHOT_CHOICE_KIND_REGION",
+            Self::SCREENSHOT_CHOICE_KIND_SCREEN => "SCREENSHOT_CHOICE_KIND_SCREEN",
+            Self::SCREENSHOT_CHOICE_KIND_CANCEL => "SCREENSHOT_CHOICE_KIND_CANCEL",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "SCREENSHOT_CHOICE_KIND_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_UNSPECIFIED)
+            }
+            "SCREENSHOT_CHOICE_KIND_REGION" => {
+                ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_REGION)
+            }
+            "SCREENSHOT_CHOICE_KIND_SCREEN" => {
+                ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_SCREEN)
+            }
+            "SCREENSHOT_CHOICE_KIND_CANCEL" => {
+                ::core::option::Option::Some(Self::SCREENSHOT_CHOICE_KIND_CANCEL)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::SCREENSHOT_CHOICE_KIND_UNSPECIFIED,
+            Self::SCREENSHOT_CHOICE_KIND_REGION,
+            Self::SCREENSHOT_CHOICE_KIND_SCREEN,
+            Self::SCREENSHOT_CHOICE_KIND_CANCEL,
+        ]
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -3053,6 +3408,189 @@ pub const __GET_SCREENSHOT_SETTINGS_REQUEST_JSON_ANY: ::buffa::type_registry::Js
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct ScreenshotFolder {
+    /// Field 1: `directory`
+    #[serde(
+        rename = "directory",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub directory: ::buffa::alloc::string::String,
+    /// "off", "watching", "missing-folder" or "error".
+    ///
+    /// Field 2: `status`
+    #[serde(
+        rename = "status",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub status: ::buffa::alloc::string::String,
+    /// Field 3: `message`
+    #[serde(rename = "message", skip_serializing_if = "::core::option::Option::is_none")]
+    pub message: ::core::option::Option<::buffa::alloc::string::String>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ScreenshotFolder {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ScreenshotFolder")
+            .field("directory", &self.directory)
+            .field("status", &self.status)
+            .field("message", &self.message)
+            .finish()
+    }
+}
+impl ScreenshotFolder {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.ScreenshotFolder";
+}
+impl ScreenshotFolder {
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::message`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_message(
+        mut self,
+        value: impl Into<::buffa::alloc::string::String>,
+    ) -> Self {
+        self.message = Some(value.into());
+        self
+    }
+}
+::buffa::impl_default_instance!(ScreenshotFolder);
+impl ::buffa::MessageName for ScreenshotFolder {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "ScreenshotFolder";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.ScreenshotFolder";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.ScreenshotFolder";
+}
+impl ::buffa::Message for ScreenshotFolder {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.directory.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.directory) as u64;
+        }
+        if !self.status.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.status) as u64;
+        }
+        if let Some(ref v) = self.message {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.directory.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.directory, buf);
+        }
+        if !self.status.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.status, buf);
+        }
+        if let Some(ref v) = self.message {
+            ::buffa::types::put_string_field(3u32, v, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.directory, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.status, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(
+                    self.message.get_or_insert_with(::buffa::alloc::string::String::new),
+                    buf,
+                )?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.directory.clear();
+        self.status.clear();
+        self.message = ::core::option::Option::None;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ScreenshotFolder {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.ScreenshotFolder";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ScreenshotFolder {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __SCREENSHOT_FOLDER_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.ScreenshotFolder",
+    to_json: ::buffa::type_registry::any_to_json::<ScreenshotFolder>,
+    from_json: ::buffa::type_registry::any_from_json::<ScreenshotFolder>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct GetScreenshotSettingsResponse {
     /// Field 1: `enabled`
     #[serde(
@@ -3068,6 +3606,25 @@ pub struct GetScreenshotSettingsResponse {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub directories: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Field 3: `folders`
+    #[serde(
+        rename = "folders",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub folders: ::buffa::alloc::vec::Vec<ScreenshotFolder>,
+    /// Screenshots imported since inkling started.
+    ///
+    /// Field 4: `imported`
+    #[serde(
+        rename = "imported",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub imported: u32,
+    /// Field 5: `message`
+    #[serde(rename = "message", skip_serializing_if = "::core::option::Option::is_none")]
+    pub message: ::core::option::Option<::buffa::alloc::string::String>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -3077,6 +3634,9 @@ impl ::core::fmt::Debug for GetScreenshotSettingsResponse {
         f.debug_struct("GetScreenshotSettingsResponse")
             .field("enabled", &self.enabled)
             .field("directories", &self.directories)
+            .field("folders", &self.folders)
+            .field("imported", &self.imported)
+            .field("message", &self.message)
             .finish()
     }
 }
@@ -3086,6 +3646,18 @@ impl GetScreenshotSettingsResponse {
     ///
     /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
     pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.GetScreenshotSettingsResponse";
+}
+impl GetScreenshotSettingsResponse {
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::message`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_message(
+        mut self,
+        value: impl Into<::buffa::alloc::string::String>,
+    ) -> Self {
+        self.message = Some(value.into());
+        self
+    }
 }
 ::buffa::impl_default_instance!(GetScreenshotSettingsResponse);
 impl ::buffa::MessageName for GetScreenshotSettingsResponse {
@@ -3103,7 +3675,7 @@ impl ::buffa::Message for GetScreenshotSettingsResponse {
     /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
     /// points reject, never a silently wrapped size.
     #[allow(clippy::let_and_return)]
-    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
         #[allow(unused_imports)]
         use ::buffa::Enumeration as _;
         let mut size = 0u64;
@@ -3113,12 +3685,26 @@ impl ::buffa::Message for GetScreenshotSettingsResponse {
         for v in &self.directories {
             size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
         }
+        for v in &self.folders {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if self.imported != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.imported) as u64;
+        }
+        if let Some(ref v) = self.message {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
     fn write_to(
         &self,
-        _cache: &mut ::buffa::SizeCache,
+        __cache: &mut ::buffa::SizeCache,
         buf: &mut impl ::buffa::EncodeSink,
     ) {
         #[allow(unused_imports)]
@@ -3128,6 +3714,20 @@ impl ::buffa::Message for GetScreenshotSettingsResponse {
         }
         for v in &self.directories {
             ::buffa::types::put_string_field(2u32, v, buf);
+        }
+        for v in &self.folders {
+            ::buffa::types::put_len_delimited_header(
+                3u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        if self.imported != 0u32 {
+            ::buffa::types::put_uint32_field(4u32, self.imported, buf);
+        }
+        if let Some(ref v) = self.message {
+            ::buffa::types::put_string_field(5u32, v, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -3160,6 +3760,35 @@ impl ::buffa::Message for GetScreenshotSettingsResponse {
                 )?;
                 self.directories.push(__elem);
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.folders.push(elem);
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.imported = ::buffa::types::decode_uint32(buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(
+                    self.message.get_or_insert_with(::buffa::alloc::string::String::new),
+                    buf,
+                )?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -3170,6 +3799,9 @@ impl ::buffa::Message for GetScreenshotSettingsResponse {
     fn clear(&mut self) {
         self.enabled = false;
         self.directories.clear();
+        self.folders.clear();
+        self.imported = 0u32;
+        self.message = ::core::option::Option::None;
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -3372,6 +4004,23 @@ pub struct SetScreenshotSettingsResponse {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub directories: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Field 3: `folders`
+    #[serde(
+        rename = "folders",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub folders: ::buffa::alloc::vec::Vec<ScreenshotFolder>,
+    /// Field 4: `imported`
+    #[serde(
+        rename = "imported",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub imported: u32,
+    /// Field 5: `message`
+    #[serde(rename = "message", skip_serializing_if = "::core::option::Option::is_none")]
+    pub message: ::core::option::Option<::buffa::alloc::string::String>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -3381,6 +4030,9 @@ impl ::core::fmt::Debug for SetScreenshotSettingsResponse {
         f.debug_struct("SetScreenshotSettingsResponse")
             .field("enabled", &self.enabled)
             .field("directories", &self.directories)
+            .field("folders", &self.folders)
+            .field("imported", &self.imported)
+            .field("message", &self.message)
             .finish()
     }
 }
@@ -3390,6 +4042,18 @@ impl SetScreenshotSettingsResponse {
     ///
     /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
     pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.SetScreenshotSettingsResponse";
+}
+impl SetScreenshotSettingsResponse {
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::message`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_message(
+        mut self,
+        value: impl Into<::buffa::alloc::string::String>,
+    ) -> Self {
+        self.message = Some(value.into());
+        self
+    }
 }
 ::buffa::impl_default_instance!(SetScreenshotSettingsResponse);
 impl ::buffa::MessageName for SetScreenshotSettingsResponse {
@@ -3407,7 +4071,7 @@ impl ::buffa::Message for SetScreenshotSettingsResponse {
     /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
     /// points reject, never a silently wrapped size.
     #[allow(clippy::let_and_return)]
-    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
         #[allow(unused_imports)]
         use ::buffa::Enumeration as _;
         let mut size = 0u64;
@@ -3417,12 +4081,26 @@ impl ::buffa::Message for SetScreenshotSettingsResponse {
         for v in &self.directories {
             size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
         }
+        for v in &self.folders {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if self.imported != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.imported) as u64;
+        }
+        if let Some(ref v) = self.message {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
     fn write_to(
         &self,
-        _cache: &mut ::buffa::SizeCache,
+        __cache: &mut ::buffa::SizeCache,
         buf: &mut impl ::buffa::EncodeSink,
     ) {
         #[allow(unused_imports)]
@@ -3432,6 +4110,20 @@ impl ::buffa::Message for SetScreenshotSettingsResponse {
         }
         for v in &self.directories {
             ::buffa::types::put_string_field(2u32, v, buf);
+        }
+        for v in &self.folders {
+            ::buffa::types::put_len_delimited_header(
+                3u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        if self.imported != 0u32 {
+            ::buffa::types::put_uint32_field(4u32, self.imported, buf);
+        }
+        if let Some(ref v) = self.message {
+            ::buffa::types::put_string_field(5u32, v, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -3464,6 +4156,35 @@ impl ::buffa::Message for SetScreenshotSettingsResponse {
                 )?;
                 self.directories.push(__elem);
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.folders.push(elem);
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.imported = ::buffa::types::decode_uint32(buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(
+                    self.message.get_or_insert_with(::buffa::alloc::string::String::new),
+                    buf,
+                )?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -3474,6 +4195,9 @@ impl ::buffa::Message for SetScreenshotSettingsResponse {
     fn clear(&mut self) {
         self.enabled = false;
         self.directories.clear();
+        self.folders.clear();
+        self.imported = 0u32;
+        self.message = ::core::option::Option::None;
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -3504,6 +4228,1428 @@ pub const __SET_SCREENSHOT_SETTINGS_RESPONSE_JSON_ANY: ::buffa::type_registry::J
     type_url: "type.googleapis.com/dev.getinkling.v1.SetScreenshotSettingsResponse",
     to_json: ::buffa::type_registry::any_to_json::<SetScreenshotSettingsResponse>,
     from_json: ::buffa::type_registry::any_from_json::<SetScreenshotSettingsResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WatchPairingRequestsRequest {
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for WatchPairingRequestsRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("WatchPairingRequestsRequest").finish()
+    }
+}
+impl WatchPairingRequestsRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.WatchPairingRequestsRequest";
+}
+::buffa::impl_default_instance!(WatchPairingRequestsRequest);
+impl ::buffa::MessageName for WatchPairingRequestsRequest {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "WatchPairingRequestsRequest";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.WatchPairingRequestsRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.WatchPairingRequestsRequest";
+}
+impl ::buffa::Message for WatchPairingRequestsRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for WatchPairingRequestsRequest {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.WatchPairingRequestsRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for WatchPairingRequestsRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __WATCH_PAIRING_REQUESTS_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.WatchPairingRequestsRequest",
+    to_json: ::buffa::type_registry::any_to_json::<WatchPairingRequestsRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<WatchPairingRequestsRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WatchPairingRequestsResponse {
+    /// The browser extension waiting to be allowed, if one is.
+    ///
+    /// Field 1: `pending_id`
+    #[serde(
+        rename = "pendingId",
+        alias = "pending_id",
+        skip_serializing_if = "::core::option::Option::is_none"
+    )]
+    pub pending_id: ::core::option::Option<::buffa::alloc::string::String>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for WatchPairingRequestsResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("WatchPairingRequestsResponse")
+            .field("pending_id", &self.pending_id)
+            .finish()
+    }
+}
+impl WatchPairingRequestsResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.WatchPairingRequestsResponse";
+}
+impl WatchPairingRequestsResponse {
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::pending_id`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_pending_id(
+        mut self,
+        value: impl Into<::buffa::alloc::string::String>,
+    ) -> Self {
+        self.pending_id = Some(value.into());
+        self
+    }
+}
+::buffa::impl_default_instance!(WatchPairingRequestsResponse);
+impl ::buffa::MessageName for WatchPairingRequestsResponse {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "WatchPairingRequestsResponse";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.WatchPairingRequestsResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.WatchPairingRequestsResponse";
+}
+impl ::buffa::Message for WatchPairingRequestsResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if let Some(ref v) = self.pending_id {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if let Some(ref v) = self.pending_id {
+            ::buffa::types::put_string_field(1u32, v, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(
+                    self
+                        .pending_id
+                        .get_or_insert_with(::buffa::alloc::string::String::new),
+                    buf,
+                )?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.pending_id = ::core::option::Option::None;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for WatchPairingRequestsResponse {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.WatchPairingRequestsResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for WatchPairingRequestsResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __WATCH_PAIRING_REQUESTS_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.WatchPairingRequestsResponse",
+    to_json: ::buffa::type_registry::any_to_json::<WatchPairingRequestsResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<WatchPairingRequestsResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnswerPairingRequestRequest {
+    /// Field 1: `id`
+    #[serde(
+        rename = "id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub id: ::buffa::alloc::string::String,
+    /// Field 2: `allow`
+    #[serde(
+        rename = "allow",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub allow: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for AnswerPairingRequestRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("AnswerPairingRequestRequest")
+            .field("id", &self.id)
+            .field("allow", &self.allow)
+            .finish()
+    }
+}
+impl AnswerPairingRequestRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.AnswerPairingRequestRequest";
+}
+::buffa::impl_default_instance!(AnswerPairingRequestRequest);
+impl ::buffa::MessageName for AnswerPairingRequestRequest {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "AnswerPairingRequestRequest";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.AnswerPairingRequestRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.AnswerPairingRequestRequest";
+}
+impl ::buffa::Message for AnswerPairingRequestRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.id) as u64;
+        }
+        if self.allow {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.id, buf);
+        }
+        if self.allow {
+            ::buffa::types::put_bool_field(2u32, self.allow, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.allow = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.id.clear();
+        self.allow = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for AnswerPairingRequestRequest {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.AnswerPairingRequestRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AnswerPairingRequestRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ANSWER_PAIRING_REQUEST_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.AnswerPairingRequestRequest",
+    to_json: ::buffa::type_registry::any_to_json::<AnswerPairingRequestRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<AnswerPairingRequestRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnswerPairingRequestResponse {
+    /// False when that request is no longer waiting.
+    ///
+    /// Field 1: `answered`
+    #[serde(
+        rename = "answered",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub answered: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for AnswerPairingRequestResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("AnswerPairingRequestResponse")
+            .field("answered", &self.answered)
+            .finish()
+    }
+}
+impl AnswerPairingRequestResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.AnswerPairingRequestResponse";
+}
+::buffa::impl_default_instance!(AnswerPairingRequestResponse);
+impl ::buffa::MessageName for AnswerPairingRequestResponse {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "AnswerPairingRequestResponse";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.AnswerPairingRequestResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.AnswerPairingRequestResponse";
+}
+impl ::buffa::Message for AnswerPairingRequestResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.answered {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.answered {
+            ::buffa::types::put_bool_field(1u32, self.answered, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.answered = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.answered = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for AnswerPairingRequestResponse {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.AnswerPairingRequestResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AnswerPairingRequestResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ANSWER_PAIRING_REQUEST_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.AnswerPairingRequestResponse",
+    to_json: ::buffa::type_registry::any_to_json::<AnswerPairingRequestResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<AnswerPairingRequestResponse>,
+    is_wkt: false,
+};
+/// Every connected browser has to ask to be allowed again.
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DisconnectBrowsersRequest {
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for DisconnectBrowsersRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("DisconnectBrowsersRequest").finish()
+    }
+}
+impl DisconnectBrowsersRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.DisconnectBrowsersRequest";
+}
+::buffa::impl_default_instance!(DisconnectBrowsersRequest);
+impl ::buffa::MessageName for DisconnectBrowsersRequest {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "DisconnectBrowsersRequest";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.DisconnectBrowsersRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.DisconnectBrowsersRequest";
+}
+impl ::buffa::Message for DisconnectBrowsersRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for DisconnectBrowsersRequest {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.DisconnectBrowsersRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for DisconnectBrowsersRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __DISCONNECT_BROWSERS_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.DisconnectBrowsersRequest",
+    to_json: ::buffa::type_registry::any_to_json::<DisconnectBrowsersRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<DisconnectBrowsersRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DisconnectBrowsersResponse {
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for DisconnectBrowsersResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("DisconnectBrowsersResponse").finish()
+    }
+}
+impl DisconnectBrowsersResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.DisconnectBrowsersResponse";
+}
+::buffa::impl_default_instance!(DisconnectBrowsersResponse);
+impl ::buffa::MessageName for DisconnectBrowsersResponse {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "DisconnectBrowsersResponse";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.DisconnectBrowsersResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.DisconnectBrowsersResponse";
+}
+impl ::buffa::Message for DisconnectBrowsersResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for DisconnectBrowsersResponse {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.DisconnectBrowsersResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for DisconnectBrowsersResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __DISCONNECT_BROWSERS_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.DisconnectBrowsersResponse",
+    to_json: ::buffa::type_registry::any_to_json::<DisconnectBrowsersResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<DisconnectBrowsersResponse>,
+    is_wkt: false,
+};
+/// Freezes every display under an overlay and waits for the choice.
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CaptureScreenRequest {
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for CaptureScreenRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("CaptureScreenRequest").finish()
+    }
+}
+impl CaptureScreenRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.CaptureScreenRequest";
+}
+::buffa::impl_default_instance!(CaptureScreenRequest);
+impl ::buffa::MessageName for CaptureScreenRequest {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "CaptureScreenRequest";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.CaptureScreenRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.CaptureScreenRequest";
+}
+impl ::buffa::Message for CaptureScreenRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for CaptureScreenRequest {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.CaptureScreenRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for CaptureScreenRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __CAPTURE_SCREEN_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.CaptureScreenRequest",
+    to_json: ::buffa::type_registry::any_to_json::<CaptureScreenRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<CaptureScreenRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CaptureScreenResponse {
+    /// Field 1: `status`
+    #[serde(
+        rename = "status",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub status: ::buffa::EnumValue<ScreenCaptureStatus>,
+    /// Field 2: `png`
+    #[serde(
+        rename = "png",
+        with = "::buffa::json_helpers::bytes",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_bytes"
+    )]
+    pub png: ::buffa::alloc::vec::Vec<u8>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for CaptureScreenResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("CaptureScreenResponse")
+            .field("status", &self.status)
+            .field("png", &self.png)
+            .finish()
+    }
+}
+impl CaptureScreenResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.CaptureScreenResponse";
+}
+::buffa::impl_default_instance!(CaptureScreenResponse);
+impl ::buffa::MessageName for CaptureScreenResponse {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "CaptureScreenResponse";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.CaptureScreenResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.CaptureScreenResponse";
+}
+impl ::buffa::Message for CaptureScreenResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        {
+            let val = self.status.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.png.is_empty() {
+            size += 1u64 + ::buffa::types::bytes_encoded_len(&self.png) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        {
+            let val = self.status.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(1u32, val, buf);
+            }
+        }
+        if !self.png.is_empty() {
+            ::buffa::types::put_shared_bytes_field(2u32, &self.png, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.status = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_bytes(&mut self.png, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.status = ::buffa::EnumValue::from(0);
+        self.png.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for CaptureScreenResponse {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.CaptureScreenResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for CaptureScreenResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __CAPTURE_SCREEN_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.CaptureScreenResponse",
+    to_json: ::buffa::type_registry::any_to_json::<CaptureScreenResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<CaptureScreenResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChooseScreenshotRequest {
+    /// Field 1: `kind`
+    #[serde(
+        rename = "kind",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub kind: ::buffa::EnumValue<ScreenshotChoiceKind>,
+    /// The overlay the choice was made on; the primary display when unset.
+    ///
+    /// Field 2: `overlay`
+    #[serde(
+        rename = "overlay",
+        with = "::buffa::json_helpers::opt_uint32",
+        skip_serializing_if = "::core::option::Option::is_none"
+    )]
+    pub overlay: ::core::option::Option<u32>,
+    /// A region and the overlay's size, both in its CSS pixels.
+    ///
+    /// Field 3: `x`
+    #[serde(
+        rename = "x",
+        with = "::buffa::json_helpers::double",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_f64"
+    )]
+    pub x: f64,
+    /// Field 4: `y`
+    #[serde(
+        rename = "y",
+        with = "::buffa::json_helpers::double",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_f64"
+    )]
+    pub y: f64,
+    /// Field 5: `width`
+    #[serde(
+        rename = "width",
+        with = "::buffa::json_helpers::double",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_f64"
+    )]
+    pub width: f64,
+    /// Field 6: `height`
+    #[serde(
+        rename = "height",
+        with = "::buffa::json_helpers::double",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_f64"
+    )]
+    pub height: f64,
+    /// Field 7: `view_width`
+    #[serde(
+        rename = "viewWidth",
+        alias = "view_width",
+        with = "::buffa::json_helpers::double",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_f64"
+    )]
+    pub view_width: f64,
+    /// Field 8: `view_height`
+    #[serde(
+        rename = "viewHeight",
+        alias = "view_height",
+        with = "::buffa::json_helpers::double",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_f64"
+    )]
+    pub view_height: f64,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ChooseScreenshotRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ChooseScreenshotRequest")
+            .field("kind", &self.kind)
+            .field("overlay", &self.overlay)
+            .field("x", &self.x)
+            .field("y", &self.y)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("view_width", &self.view_width)
+            .field("view_height", &self.view_height)
+            .finish()
+    }
+}
+impl ChooseScreenshotRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.ChooseScreenshotRequest";
+}
+impl ChooseScreenshotRequest {
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::overlay`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_overlay(mut self, value: u32) -> Self {
+        self.overlay = Some(value);
+        self
+    }
+}
+::buffa::impl_default_instance!(ChooseScreenshotRequest);
+impl ::buffa::MessageName for ChooseScreenshotRequest {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "ChooseScreenshotRequest";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.ChooseScreenshotRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.ChooseScreenshotRequest";
+}
+impl ::buffa::Message for ChooseScreenshotRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        {
+            let val = self.kind.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if let Some(v) = self.overlay {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(v) as u64;
+        }
+        if self.x.to_bits() != 0u64 {
+            size += 1u64 + ::buffa::types::FIXED64_ENCODED_LEN as u64;
+        }
+        if self.y.to_bits() != 0u64 {
+            size += 1u64 + ::buffa::types::FIXED64_ENCODED_LEN as u64;
+        }
+        if self.width.to_bits() != 0u64 {
+            size += 1u64 + ::buffa::types::FIXED64_ENCODED_LEN as u64;
+        }
+        if self.height.to_bits() != 0u64 {
+            size += 1u64 + ::buffa::types::FIXED64_ENCODED_LEN as u64;
+        }
+        if self.view_width.to_bits() != 0u64 {
+            size += 1u64 + ::buffa::types::FIXED64_ENCODED_LEN as u64;
+        }
+        if self.view_height.to_bits() != 0u64 {
+            size += 1u64 + ::buffa::types::FIXED64_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        {
+            let val = self.kind.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(1u32, val, buf);
+            }
+        }
+        if let Some(v) = self.overlay {
+            ::buffa::types::put_uint32_field(2u32, v, buf);
+        }
+        if self.x.to_bits() != 0u64 {
+            ::buffa::types::put_double_field(3u32, self.x, buf);
+        }
+        if self.y.to_bits() != 0u64 {
+            ::buffa::types::put_double_field(4u32, self.y, buf);
+        }
+        if self.width.to_bits() != 0u64 {
+            ::buffa::types::put_double_field(5u32, self.width, buf);
+        }
+        if self.height.to_bits() != 0u64 {
+            ::buffa::types::put_double_field(6u32, self.height, buf);
+        }
+        if self.view_width.to_bits() != 0u64 {
+            ::buffa::types::put_double_field(7u32, self.view_width, buf);
+        }
+        if self.view_height.to_bits() != 0u64 {
+            ::buffa::types::put_double_field(8u32, self.view_height, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.kind = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.overlay = ::core::option::Option::Some(
+                    ::buffa::types::decode_uint32(buf)?,
+                );
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Fixed64,
+                )?;
+                self.x = ::buffa::types::decode_double(buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Fixed64,
+                )?;
+                self.y = ::buffa::types::decode_double(buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Fixed64,
+                )?;
+                self.width = ::buffa::types::decode_double(buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Fixed64,
+                )?;
+                self.height = ::buffa::types::decode_double(buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Fixed64,
+                )?;
+                self.view_width = ::buffa::types::decode_double(buf)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Fixed64,
+                )?;
+                self.view_height = ::buffa::types::decode_double(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.kind = ::buffa::EnumValue::from(0);
+        self.overlay = ::core::option::Option::None;
+        self.x = 0f64;
+        self.y = 0f64;
+        self.width = 0f64;
+        self.height = 0f64;
+        self.view_width = 0f64;
+        self.view_height = 0f64;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ChooseScreenshotRequest {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.ChooseScreenshotRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ChooseScreenshotRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __CHOOSE_SCREENSHOT_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.ChooseScreenshotRequest",
+    to_json: ::buffa::type_registry::any_to_json::<ChooseScreenshotRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<ChooseScreenshotRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChooseScreenshotResponse {
+    /// False when no capture is waiting.
+    ///
+    /// Field 1: `accepted`
+    #[serde(
+        rename = "accepted",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub accepted: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ChooseScreenshotResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ChooseScreenshotResponse")
+            .field("accepted", &self.accepted)
+            .finish()
+    }
+}
+impl ChooseScreenshotResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.ChooseScreenshotResponse";
+}
+::buffa::impl_default_instance!(ChooseScreenshotResponse);
+impl ::buffa::MessageName for ChooseScreenshotResponse {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "ChooseScreenshotResponse";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.ChooseScreenshotResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.ChooseScreenshotResponse";
+}
+impl ::buffa::Message for ChooseScreenshotResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.accepted {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.accepted {
+            ::buffa::types::put_bool_field(1u32, self.accepted, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.accepted = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.accepted = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ChooseScreenshotResponse {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.ChooseScreenshotResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ChooseScreenshotResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __CHOOSE_SCREENSHOT_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.ChooseScreenshotResponse",
+    to_json: ::buffa::type_registry::any_to_json::<ChooseScreenshotResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<ChooseScreenshotResponse>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]

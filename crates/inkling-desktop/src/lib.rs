@@ -54,6 +54,36 @@ mod tests {
         host.shutdown().await;
     }
 
+    #[tokio::test]
+    async fn also_serves_the_first_free_receiver_port() {
+        // Two ports the system has just handed out, one of them still held.
+        let held = std::net::TcpListener::bind("127.0.0.1:0").expect("held");
+        let freed = std::net::TcpListener::bind("127.0.0.1:0").expect("freed");
+        let taken = held.local_addr().expect("addr").port();
+        let open = freed.local_addr().expect("addr").port();
+        drop(freed);
+
+        let dir = tempdir().expect("tempdir");
+        let mut cfg = DesktopConfig::for_library(dir.path().to_path_buf());
+        cfg.check_updates_on_start = false;
+        cfg.receiver_ports = vec![taken, open];
+        let host = RunningDesktopHost::start(cfg.clone()).await.expect("boot");
+        let receiver = host.receiver_addr.expect("a free receiver port");
+        assert_eq!(receiver.port(), open);
+        assert_ne!(host.bound_addr, receiver);
+        for addr in [host.bound_addr, receiver] {
+            tokio::net::TcpStream::connect(addr).await.expect("serving");
+        }
+
+        let second = tempdir().expect("tempdir");
+        cfg.library_directory = second.path().to_path_buf();
+        let other = RunningDesktopHost::start(cfg).await.expect("boot");
+        assert_eq!(other.receiver_addr, None);
+
+        other.shutdown().await;
+        host.shutdown().await;
+    }
+
     /// Stands in for the real model: everything about baking means the same thing.
     struct Meanings;
 

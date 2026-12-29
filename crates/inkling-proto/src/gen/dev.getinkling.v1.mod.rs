@@ -165,6 +165,10 @@ pub mod __buffa {
         reg.register_json_any(super::__CAPTURE_NOTE_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__REPORT_EXTENSION_FAILURES_REQUEST_JSON_ANY);
         reg.register_json_any(super::__REPORT_EXTENSION_FAILURES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__REQUEST_PAIRING_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__REQUEST_PAIRING_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__POLL_PAIRING_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__POLL_PAIRING_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__AGENT_ITEM_SUMMARY_JSON_ANY);
         reg.register_json_any(super::__AGENT_SEARCH_REQUEST_JSON_ANY);
         reg.register_json_any(super::__AGENT_SEARCH_RESPONSE_JSON_ANY);
@@ -206,9 +210,20 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_DIAGNOSTICS_REPORT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_DIAGNOSTICS_REPORT_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__GET_SCREENSHOT_SETTINGS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SCREENSHOT_FOLDER_JSON_ANY);
         reg.register_json_any(super::__GET_SCREENSHOT_SETTINGS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SET_SCREENSHOT_SETTINGS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__SET_SCREENSHOT_SETTINGS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__WATCH_PAIRING_REQUESTS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__WATCH_PAIRING_REQUESTS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__ANSWER_PAIRING_REQUEST_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ANSWER_PAIRING_REQUEST_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__DISCONNECT_BROWSERS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DISCONNECT_BROWSERS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__CAPTURE_SCREEN_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CAPTURE_SCREEN_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__CHOOSE_SCREENSHOT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CHOOSE_SCREENSHOT_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__LIST_CONNECTED_AI_APPS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_CONNECTED_AI_APPS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SET_AI_APP_CONNECTION_REQUEST_JSON_ANY);
@@ -726,6 +741,22 @@ pub use self::__buffa::view::ReportExtensionFailuresResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::ReportExtensionFailuresResponseOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::RequestPairingRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RequestPairingRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RequestPairingResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::RequestPairingResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PollPairingRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::PollPairingRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PollPairingResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::PollPairingResponseOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::AgentItemSummaryView;
 #[doc(inline)]
 pub use self::__buffa::view::AgentItemSummaryOwnedView;
@@ -890,6 +921,10 @@ pub use self::__buffa::view::GetScreenshotSettingsRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::GetScreenshotSettingsRequestOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::ScreenshotFolderView;
+#[doc(inline)]
+pub use self::__buffa::view::ScreenshotFolderOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::GetScreenshotSettingsResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::GetScreenshotSettingsResponseOwnedView;
@@ -901,6 +936,46 @@ pub use self::__buffa::view::SetScreenshotSettingsRequestOwnedView;
 pub use self::__buffa::view::SetScreenshotSettingsResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::SetScreenshotSettingsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchPairingRequestsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchPairingRequestsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchPairingRequestsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchPairingRequestsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AnswerPairingRequestRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AnswerPairingRequestRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AnswerPairingRequestResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::AnswerPairingRequestResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DisconnectBrowsersRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DisconnectBrowsersRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DisconnectBrowsersResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::DisconnectBrowsersResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CaptureScreenRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CaptureScreenRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CaptureScreenResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::CaptureScreenResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ChooseScreenshotRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ChooseScreenshotRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ChooseScreenshotResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ChooseScreenshotResponseOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::ListConnectedAiAppsRequestView;
 #[doc(inline)]

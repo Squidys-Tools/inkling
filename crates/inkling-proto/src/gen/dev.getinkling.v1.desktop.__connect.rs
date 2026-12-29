@@ -102,6 +102,46 @@ pub type OwnedHandleDeepLinkRequestView = ::buffa::view::OwnedView<
 pub type OwnedHandleDeepLinkResponseView = ::buffa::view::OwnedView<
     __buffa::view::HandleDeepLinkResponseView<'static>,
 >;
+///Shorthand for `OwnedView<WatchPairingRequestsRequestView<'static>>`.
+pub type OwnedWatchPairingRequestsRequestView = ::buffa::view::OwnedView<
+    __buffa::view::WatchPairingRequestsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<WatchPairingRequestsResponseView<'static>>`.
+pub type OwnedWatchPairingRequestsResponseView = ::buffa::view::OwnedView<
+    __buffa::view::WatchPairingRequestsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<AnswerPairingRequestRequestView<'static>>`.
+pub type OwnedAnswerPairingRequestRequestView = ::buffa::view::OwnedView<
+    __buffa::view::AnswerPairingRequestRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AnswerPairingRequestResponseView<'static>>`.
+pub type OwnedAnswerPairingRequestResponseView = ::buffa::view::OwnedView<
+    __buffa::view::AnswerPairingRequestResponseView<'static>,
+>;
+///Shorthand for `OwnedView<DisconnectBrowsersRequestView<'static>>`.
+pub type OwnedDisconnectBrowsersRequestView = ::buffa::view::OwnedView<
+    __buffa::view::DisconnectBrowsersRequestView<'static>,
+>;
+///Shorthand for `OwnedView<DisconnectBrowsersResponseView<'static>>`.
+pub type OwnedDisconnectBrowsersResponseView = ::buffa::view::OwnedView<
+    __buffa::view::DisconnectBrowsersResponseView<'static>,
+>;
+///Shorthand for `OwnedView<CaptureScreenRequestView<'static>>`.
+pub type OwnedCaptureScreenRequestView = ::buffa::view::OwnedView<
+    __buffa::view::CaptureScreenRequestView<'static>,
+>;
+///Shorthand for `OwnedView<CaptureScreenResponseView<'static>>`.
+pub type OwnedCaptureScreenResponseView = ::buffa::view::OwnedView<
+    __buffa::view::CaptureScreenResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ChooseScreenshotRequestView<'static>>`.
+pub type OwnedChooseScreenshotRequestView = ::buffa::view::OwnedView<
+    __buffa::view::ChooseScreenshotRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ChooseScreenshotResponseView<'static>>`.
+pub type OwnedChooseScreenshotResponseView = ::buffa::view::OwnedView<
+    __buffa::view::ChooseScreenshotResponseView<'static>,
+>;
 impl ::connectrpc::Encodable<GetUpdateStateResponse>
 for __buffa::view::GetUpdateStateResponseView<'_> {
     fn encode(
@@ -518,6 +558,166 @@ for ::buffa::view::OwnedView<__buffa::view::HandleDeepLinkResponseView<'static>>
         )
     }
 }
+impl ::connectrpc::Encodable<WatchPairingRequestsResponse>
+for __buffa::view::WatchPairingRequestsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<WatchPairingRequestsResponse>
+for ::buffa::view::OwnedView<__buffa::view::WatchPairingRequestsResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<AnswerPairingRequestResponse>
+for __buffa::view::AnswerPairingRequestResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<AnswerPairingRequestResponse>
+for ::buffa::view::OwnedView<__buffa::view::AnswerPairingRequestResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<DisconnectBrowsersResponse>
+for __buffa::view::DisconnectBrowsersResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<DisconnectBrowsersResponse>
+for ::buffa::view::OwnedView<__buffa::view::DisconnectBrowsersResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<CaptureScreenResponse>
+for __buffa::view::CaptureScreenResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<CaptureScreenResponse>
+for ::buffa::view::OwnedView<__buffa::view::CaptureScreenResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<ChooseScreenshotResponse>
+for __buffa::view::ChooseScreenshotResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<ChooseScreenshotResponse>
+for ::buffa::view::OwnedView<__buffa::view::ChooseScreenshotResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const DESKTOP_SERVICE_SERVICE_NAME: &str = "dev.getinkling.v1.DesktopService";
 /// Static [`Spec`](::connectrpc::Spec) for the `GetUpdateState` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
@@ -595,6 +795,36 @@ pub const DESKTOP_SERVICE_SET_AI_APP_CONNECTION_SPEC: ::connectrpc::Spec = ::con
 /// Static [`Spec`](::connectrpc::Spec) for the `HandleDeepLink` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const DESKTOP_SERVICE_HANDLE_DEEP_LINK_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/dev.getinkling.v1.DesktopService/HandleDeepLink",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `WatchPairingRequests` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const DESKTOP_SERVICE_WATCH_PAIRING_REQUESTS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.DesktopService/WatchPairingRequests",
+        ::connectrpc::StreamType::ServerStream,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `AnswerPairingRequest` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const DESKTOP_SERVICE_ANSWER_PAIRING_REQUEST_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.DesktopService/AnswerPairingRequest",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `DisconnectBrowsers` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const DESKTOP_SERVICE_DISCONNECT_BROWSERS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.DesktopService/DisconnectBrowsers",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `CaptureScreen` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const DESKTOP_SERVICE_CAPTURE_SCREEN_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.DesktopService/CaptureScreen",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ChooseScreenshot` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const DESKTOP_SERVICE_CHOOSE_SCREENSHOT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.DesktopService/ChooseScreenshot",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -906,6 +1136,106 @@ pub trait DesktopService: ::std::marker::Send + ::std::marker::Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 HandleDeepLinkResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the WatchPairingRequests RPC.
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call (until the response stream is returned);
+    /// message fields are read directly on it (zero-copy). Data the
+    /// returned stream needs must be copied out or converted via
+    /// `.to_owned_message()`.
+    fn watch_pairing_requests(
+        &self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, WatchPairingRequestsRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            ::connectrpc::ServiceStream<
+                impl ::connectrpc::Encodable<
+                    WatchPairingRequestsResponse,
+                > + ::std::marker::Send + use<Self>,
+            >,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the AnswerPairingRequest RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn answer_pairing_request<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, AnswerPairingRequestRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                AnswerPairingRequestResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the DisconnectBrowsers RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn disconnect_browsers<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, DisconnectBrowsersRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                DisconnectBrowsersResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the CaptureScreen RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn capture_screen<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, CaptureScreenRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                CaptureScreenResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the ChooseScreenshot RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn choose_screenshot<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, ChooseScreenshotRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                ChooseScreenshotResponse,
             > + ::std::marker::Send + use<'a, Self>,
         >,
     > + ::std::marker::Send;
@@ -1267,6 +1597,132 @@ impl<S: DesktopService> DesktopServiceExt for S {
                 },
             )
             .with_spec(DESKTOP_SERVICE_HANDLE_DEEP_LINK_SPEC)
+            .route_view_server_stream::<
+                _,
+                _,
+                WatchPairingRequestsResponse,
+            >(
+                DESKTOP_SERVICE_SERVICE_NAME,
+                "WatchPairingRequests",
+                ::connectrpc::view_streaming_handler_fn({
+                    let svc = ::std::sync::Arc::clone(&self);
+                    move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::WatchPairingRequestsRequestView<'static>,
+                        >|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                WatchPairingRequestsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.watch_pairing_requests(ctx, sreq).await
+                        }
+                    }
+                }),
+            )
+            .with_spec(DESKTOP_SERVICE_WATCH_PAIRING_REQUESTS_SPEC)
+            .route_view(
+                DESKTOP_SERVICE_SERVICE_NAME,
+                "AnswerPairingRequest",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::AnswerPairingRequestRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                AnswerPairingRequestRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.answer_pairing_request(ctx, sreq)
+                                .await?
+                                .encode::<AnswerPairingRequestResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(DESKTOP_SERVICE_ANSWER_PAIRING_REQUEST_SPEC)
+            .route_view(
+                DESKTOP_SERVICE_SERVICE_NAME,
+                "DisconnectBrowsers",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::DisconnectBrowsersRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                DisconnectBrowsersRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.disconnect_browsers(ctx, sreq)
+                                .await?
+                                .encode::<DisconnectBrowsersResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(DESKTOP_SERVICE_DISCONNECT_BROWSERS_SPEC)
+            .route_view(
+                DESKTOP_SERVICE_SERVICE_NAME,
+                "CaptureScreen",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::CaptureScreenRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                CaptureScreenRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.capture_screen(ctx, sreq)
+                                .await?
+                                .encode::<CaptureScreenResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(DESKTOP_SERVICE_CAPTURE_SCREEN_SPEC)
+            .route_view(
+                DESKTOP_SERVICE_SERVICE_NAME,
+                "ChooseScreenshot",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::ChooseScreenshotRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                ChooseScreenshotRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.choose_screenshot(ctx, sreq)
+                                .await?
+                                .encode::<ChooseScreenshotResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(DESKTOP_SERVICE_CHOOSE_SCREENSHOT_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -1397,6 +1853,36 @@ impl<T: DesktopService> ::connectrpc::Dispatcher for DesktopServiceServer<T> {
                 ::std::option::Option::Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(DESKTOP_SERVICE_HANDLE_DEEP_LINK_SPEC),
+                )
+            }
+            "WatchPairingRequests" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::server_streaming()
+                        .with_spec(DESKTOP_SERVICE_WATCH_PAIRING_REQUESTS_SPEC),
+                )
+            }
+            "AnswerPairingRequest" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(DESKTOP_SERVICE_ANSWER_PAIRING_REQUEST_SPEC),
+                )
+            }
+            "DisconnectBrowsers" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(DESKTOP_SERVICE_DISCONNECT_BROWSERS_SPEC),
+                )
+            }
+            "CaptureScreen" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(DESKTOP_SERVICE_CAPTURE_SCREEN_SPEC),
+                )
+            }
+            "ChooseScreenshot" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(DESKTOP_SERVICE_CHOOSE_SCREENSHOT_SPEC),
                 )
             }
             _ => ::std::option::Option::None,
@@ -1631,6 +2117,78 @@ impl<T: DesktopService> ::connectrpc::Dispatcher for DesktopServiceServer<T> {
                         .encode::<HandleDeepLinkResponse>(format)
                 })
             }
+            "AnswerPairingRequest" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        AnswerPairingRequestRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::AnswerPairingRequestRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        AnswerPairingRequestRequest,
+                    >::from_parts(&req, &body);
+                    svc.answer_pairing_request(ctx, req)
+                        .await?
+                        .encode::<AnswerPairingRequestResponse>(format)
+                })
+            }
+            "DisconnectBrowsers" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        DisconnectBrowsersRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::DisconnectBrowsersRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        DisconnectBrowsersRequest,
+                    >::from_parts(&req, &body);
+                    svc.disconnect_browsers(ctx, req)
+                        .await?
+                        .encode::<DisconnectBrowsersResponse>(format)
+                })
+            }
+            "CaptureScreen" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        CaptureScreenRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::CaptureScreenRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        CaptureScreenRequest,
+                    >::from_parts(&req, &body);
+                    svc.capture_screen(ctx, req)
+                        .await?
+                        .encode::<CaptureScreenResponse>(format)
+                })
+            }
+            "ChooseScreenshot" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        ChooseScreenshotRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::ChooseScreenshotRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        ChooseScreenshotRequest,
+                    >::from_parts(&req, &body);
+                    svc.choose_screenshot(ctx, req)
+                        .await?
+                        .encode::<ChooseScreenshotResponse>(format)
+                })
+            }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
         }
     }
@@ -1665,6 +2223,30 @@ impl<T: DesktopService> ::connectrpc::Dispatcher for DesktopServiceServer<T> {
                         resp
                             .map_body(|s| ::connectrpc::dispatcher::codegen::encode_response_stream::<
                                 WatchUpdateStateResponse,
+                                _,
+                                _,
+                            >(s, format)),
+                    )
+                })
+            }
+            "WatchPairingRequests" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        WatchPairingRequestsRequest,
+                    >(request, format)?;
+                    let req: __buffa::view::WatchPairingRequestsRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        WatchPairingRequestsRequest,
+                    >::from_parts(&req, &body);
+                    let resp = svc.watch_pairing_requests(ctx, req).await?;
+                    ::std::result::Result::Ok(
+                        resp
+                            .map_body(|s| ::connectrpc::dispatcher::codegen::encode_response_stream::<
+                                WatchPairingRequestsResponse,
                                 _,
                                 _,
                             >(s, format)),
@@ -2303,6 +2885,205 @@ where
                 &self.transport,
                 &self.config,
                 DESKTOP_SERVICE_HANDLE_DEEP_LINK_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the WatchPairingRequests RPC. Sends a request to /dev.getinkling.v1.DesktopService/WatchPairingRequests.
+    pub async fn watch_pairing_requests(
+        &self,
+        request: WatchPairingRequestsRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::ServerStream<
+            T::ResponseBody,
+            __buffa::view::WatchPairingRequestsResponseView<'static>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.watch_pairing_requests_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the WatchPairingRequests RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn watch_pairing_requests_with_options(
+        &self,
+        request: WatchPairingRequestsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::ServerStream<
+            T::ResponseBody,
+            __buffa::view::WatchPairingRequestsResponseView<'static>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_server_stream(
+                &self.transport,
+                &self.config,
+                DESKTOP_SERVICE_WATCH_PAIRING_REQUESTS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the AnswerPairingRequest RPC. Sends a request to /dev.getinkling.v1.DesktopService/AnswerPairingRequest.
+    pub async fn answer_pairing_request(
+        &self,
+        request: AnswerPairingRequestRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::AnswerPairingRequestResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.answer_pairing_request_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the AnswerPairingRequest RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn answer_pairing_request_with_options(
+        &self,
+        request: AnswerPairingRequestRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::AnswerPairingRequestResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                DESKTOP_SERVICE_ANSWER_PAIRING_REQUEST_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the DisconnectBrowsers RPC. Sends a request to /dev.getinkling.v1.DesktopService/DisconnectBrowsers.
+    pub async fn disconnect_browsers(
+        &self,
+        request: DisconnectBrowsersRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::DisconnectBrowsersResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.disconnect_browsers_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the DisconnectBrowsers RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn disconnect_browsers_with_options(
+        &self,
+        request: DisconnectBrowsersRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::DisconnectBrowsersResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                DESKTOP_SERVICE_DISCONNECT_BROWSERS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the CaptureScreen RPC. Sends a request to /dev.getinkling.v1.DesktopService/CaptureScreen.
+    pub async fn capture_screen(
+        &self,
+        request: CaptureScreenRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::CaptureScreenResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.capture_screen_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the CaptureScreen RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn capture_screen_with_options(
+        &self,
+        request: CaptureScreenRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::CaptureScreenResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                DESKTOP_SERVICE_CAPTURE_SCREEN_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ChooseScreenshot RPC. Sends a request to /dev.getinkling.v1.DesktopService/ChooseScreenshot.
+    pub async fn choose_screenshot(
+        &self,
+        request: ChooseScreenshotRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::ChooseScreenshotResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.choose_screenshot_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ChooseScreenshot RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn choose_screenshot_with_options(
+        &self,
+        request: ChooseScreenshotRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::ChooseScreenshotResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                DESKTOP_SERVICE_CHOOSE_SCREENSHOT_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

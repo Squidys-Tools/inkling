@@ -68,6 +68,18 @@ pub fn authorize_state(
     }
 }
 
+/// Authorizes a save: the window's token, or the one a connected browser extension holds.
+/// Only `CaptureService` accepts the second.
+pub fn authorize_capture(state: &AppState, ctx: &RequestContext) -> Result<(), ConnectError> {
+    match extract_bearer_token(ctx) {
+        Some(tok) if state.verify_pairing_token(tok) || state.extension.verify(tok) => Ok(()),
+        _ => Err(ConnectError::new(
+            ErrorCode::Unauthenticated,
+            "unauthorized",
+        )),
+    }
+}
+
 pub fn require_desktop(scope: ClientScope, rpc: &str) -> Result<(), ConnectError> {
     if scope == ClientScope::Desktop {
         Ok(())

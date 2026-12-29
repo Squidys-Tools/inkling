@@ -33,6 +33,7 @@ inkling-search = { path = "../inkling-search" }
 inkling-sync = { path = "../inkling-sync" }
 inkling-updater = { path = "../inkling-updater" }
 serde_json.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util = "0.7"

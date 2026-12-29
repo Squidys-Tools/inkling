@@ -1,3 +1,4 @@
+use crate::extension::ExtensionAccess;
 use inkling_ai::{Embedder, NomicEmbedder};
 use inkling_core::{LibraryPaths, SlidingWindowLimiter, random_alphanumeric_token};
 use inkling_db::LibraryDb;
@@ -6,6 +7,7 @@ use inkling_diagnostics::DiagnosticsBuffer;
 use inkling_ocr::{OcrEngine, PaddleEngine};
 use inkling_protocol::{AgentAccess, LibraryChange, WebAccess, constant_time_eq};
 use inkling_screenshots::ScreenshotConfig;
+use inkling_screenshots::capture::ScreenCapture;
 use inkling_updater::UpdateController;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -47,11 +49,15 @@ pub struct AppState {
     pub deleted_spaces: Arc<Mutex<HashMap<String, DeletedSpaceSnapshot>>>,
     pub pairing_token: Arc<Mutex<String>>,
     pub capture_limiter: Arc<Mutex<SlidingWindowLimiter>>,
+    /// The browser extension's own token, and the requests to get it.
+    pub extension: Arc<ExtensionAccess>,
     pub agent_access: Arc<Mutex<AgentAccess>>,
     pub web_access: Arc<Mutex<WebAccess>>,
     pub updater: Arc<UpdateController>,
     pub diagnostics: DiagnosticsBuffer,
     pub screenshots: Arc<Mutex<ScreenshotConfig>>,
+    /// Region screenshots. Only a desktop host gives it a window system.
+    pub screen: Arc<ScreenCapture>,
     pub mcp_http_url: String,
     pub allowed_hosts: Arc<Vec<String>>,
     pub shutdown: CancellationToken,
@@ -76,6 +82,7 @@ impl AppState {
         ));
         let embedder = Arc::new(NomicEmbedder::new(&paths.models_dir()));
         let ocr = Arc::new(PaddleEngine::new(&paths.models_dir()));
+        let extension = Arc::new(ExtensionAccess::open(paths.root()));
         Self {
             db,
             paths,
@@ -89,6 +96,7 @@ impl AppState {
                 120,
                 Duration::from_secs(60),
             ))),
+            extension,
             agent_access: Arc::new(Mutex::new(AgentAccess::default())),
             web_access: Arc::new(Mutex::new(WebAccess {
                 enabled: false,
@@ -98,6 +106,7 @@ impl AppState {
             updater,
             diagnostics: DiagnosticsBuffer::default(),
             screenshots: Arc::new(Mutex::new(ScreenshotConfig::default())),
+            screen: Arc::new(ScreenCapture::default()),
             mcp_http_url: "http://127.0.0.1:41930/mcp".to_owned(),
             allowed_hosts: Arc::new(Vec::new()),
             shutdown: CancellationToken::new(),

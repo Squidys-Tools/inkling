@@ -123,7 +123,8 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
             if let Some(card) = visible.get(card_idx) {
                 let selected = s.library.selected_ids.contains(&card.id)
                     || s.library.focused_card_index == Some(card_idx);
-                columns[lane].push(library_card_el(card, selected, multi_selecting, k));
+                let words = s.library.bodies.get(&card.id).map(String::as_str);
+                columns[lane].push(library_card_el(card, words, selected, multi_selecting, k));
             }
         }
     }

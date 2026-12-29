@@ -58,6 +58,9 @@ fn main() {
     for item in build_native_menu_items() {
         app = app.menu_item(item);
     }
+    if let Some(session) = &session {
+        session.attach_window(app.handle());
+    }
     app.run();
 
     if let Some(session) = session {

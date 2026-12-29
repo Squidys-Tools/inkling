@@ -60,6 +60,7 @@ pub struct SettingsState {
     pub reduced_motion_override: bool,
     pub launch_at_login: bool,
     pub auto_capture_screenshots: bool,
+    /// Whether a browser extension has been allowed to save here.
     pub extension_connected: bool,
     pub receiver_port: u16,
     pub pairing_token_preview: String,
@@ -82,8 +83,8 @@ impl Default for SettingsState {
             reduced_motion_override: false,
             launch_at_login: false,
             auto_capture_screenshots: false,
-            extension_connected: true,
-            receiver_port: 47291,
+            extension_connected: false,
+            receiver_port: inkling_protocol::CAPTURE_RECEIVER_PORTS[0],
             pairing_token_preview: "ink_local_••••••••".to_owned(),
             mcp_enabled: true,
             agent_read_enabled: true,

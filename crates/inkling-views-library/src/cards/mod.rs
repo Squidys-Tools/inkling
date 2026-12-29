@@ -57,12 +57,27 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
     base.clamp(128.0, 380.0)
 }
 
+/// As much of a long quote as a card shows.
+fn excerpt(quote: &str) -> String {
+    const LIMIT: usize = 280;
+    match quote.char_indices().nth(LIMIT) {
+        Some((end, _)) => format!("{}…", quote[..end].trim_end()),
+        None => quote.to_owned(),
+    }
+}
+
 /// Renders one editorial library card tailored to its [`ItemKind`].
 ///
 /// `multi_selecting` (some card is selected) gives every unselected card's select
 /// control a visible ring instead of the resting hairline dot.
 #[must_use]
-pub fn library_card_el(card: &LibraryCard, selected: bool, multi_selecting: bool, k: &Kit) -> El {
+pub fn library_card_el(
+    card: &LibraryCard,
+    words: Option<&str>,
+    selected: bool,
+    multi_selecting: bool,
+    k: &Kit,
+) -> El {
     let t = k.ext::<InklingTokens>();
     let id = card.id.clone();
     let title = card
@@ -74,7 +89,11 @@ pub fn library_card_el(card: &LibraryCard, selected: bool, multi_selecting: bool
 
     let kind = ItemKind::parse_or_default(&card.kind);
     let body = match kind {
-        ItemKind::Quote => editorial::quote_card_body(&title, &desc, &t, k),
+        // A quote saved from outside this window has no title; its words are its body.
+        ItemKind::Quote => {
+            let quote = card.title.as_deref().or(words).unwrap_or_default();
+            editorial::quote_card_body(&excerpt(quote), &desc, &t, k)
+        }
         ItemKind::Book => editorial::book_card_body(&title, &desc, &source, &t, k),
         ItemKind::Note => editorial::note_card_body(&title, &desc, &t, k),
         ItemKind::Post => editorial::post_card_body(&title, &desc, &source, &t, k),

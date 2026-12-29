@@ -14,11 +14,23 @@ inkling-app-state = { path = "../inkling-app-state" }
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
 inkling-desktop = { path = "../inkling-desktop" }
+inkling-jobs = { path = "../inkling-jobs" }
 inkling-protocol = { path = "../inkling-protocol" }
 inkling-rune-kit = { path = "../inkling-rune-kit" }
+inkling-screenshots = { path = "../inkling-screenshots" }
+inkling-server = { path = "../inkling-server" }
 inkling-sync = { path = "../inkling-sync" }
 inkling-updater = { path = "../inkling-updater" }
 inkling-views-shell = { path = "../inkling-views-shell" }
 rune.workspace = true
 rune-kit.workspace = true
 tokio.workspace = true
+tracing.workspace = true
+xcap.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-graphics.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+tempfile.workspace = true

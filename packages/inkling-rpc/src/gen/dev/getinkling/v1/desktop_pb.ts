@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file dev/getinkling/v1/desktop.proto.
  */
 export const file_dev_getinkling_v1_desktop: GenFile = /*@__PURE__*/
-  fileDesc("Ch9kZXYvZ2V0aW5rbGluZy92MS9kZXNrdG9wLnByb3RvEhFkZXYuZ2V0aW5rbGluZy52MSKWAQoOUmVsZWFzZVN1bW1hcnkSDwoHdmVyc2lvbhgBIAEoCRIQCgh0YWdfbmFtZRgCIAEoCRINCgVub3RlcxgDIAEoCRIZCgxwdWJsaXNoZWRfYXQYBCABKAlIAIgBARISCgphc3NldF9uYW1lGAUgASgJEhIKCmFzc2V0X3NpemUYBiABKARCDwoNX3B1Ymxpc2hlZF9hdCLzAgoOVXBkYXRlU25hcHNob3QSFwoPY3VycmVudF92ZXJzaW9uGAEgASgJEjEKB2NoYW5uZWwYAiABKA4yIC5kZXYuZ2V0aW5rbGluZy52MS5VcGRhdGVDaGFubmVsEhgKEGF1dG9tYXRpY19jaGVja3MYAyABKAgSLwoGc3RhdHVzGAQgASgOMh8uZGV2LmdldGlua2xpbmcudjEuVXBkYXRlU3RhdHVzEjcKB3JlbGVhc2UYBSABKAsyIS5kZXYuZ2V0aW5rbGluZy52MS5SZWxlYXNlU3VtbWFyeUgAiAEBEhgKEGRvd25sb2FkZWRfYnl0ZXMYBiABKAQSEwoLdG90YWxfYnl0ZXMYByABKAQSGAoLc3RhZ2VkX3BhdGgYCCABKAlIAYgBARIaCg1lcnJvcl9tZXNzYWdlGAkgASgJSAKIAQFCCgoIX3JlbGVhc2VCDgoMX3N0YWdlZF9wYXRoQhAKDl9lcnJvcl9tZXNzYWdlIhcKFUdldFVwZGF0ZVN0YXRlUmVxdWVzdCJKChZHZXRVcGRhdGVTdGF0ZVJlc3BvbnNlEjAKBXN0YXRlGAEgASgLMiEuZGV2LmdldGlua2xpbmcudjEuVXBkYXRlU25hcHNob3QiGAoWQ2hlY2tGb3JVcGRhdGVzUmVxdWVzdCJLChdDaGVja0ZvclVwZGF0ZXNSZXNwb25zZRIwCgVzdGF0ZRgBIAEoCzIhLmRldi5nZXRpbmtsaW5nLnYxLlVwZGF0ZVNuYXBzaG90IhcKFURvd25sb2FkVXBkYXRlUmVxdWVzdCJKChZEb3dubG9hZFVwZGF0ZVJlc3BvbnNlEjAKBXN0YXRlGAEgASgLMiEuZGV2LmdldGlua2xpbmcudjEuVXBkYXRlU25hcHNob3QiHQobQ2FuY2VsVXBkYXRlRG93bmxvYWRSZXF1ZXN0IlAKHENhbmNlbFVwZGF0ZURvd25sb2FkUmVzcG9uc2USMAoFc3RhdGUYASABKAsyIS5kZXYuZ2V0aW5rbGluZy52MS5VcGRhdGVTbmFwc2hvdCJMChdTZXRVcGRhdGVDaGFubmVsUmVxdWVzdBIxCgdjaGFubmVsGAEgASgOMiAuZGV2LmdldGlua2xpbmcudjEuVXBkYXRlQ2hhbm5lbCJMChhTZXRVcGRhdGVDaGFubmVsUmVzcG9uc2USMAoFc3RhdGUYASABKAsyIS5kZXYuZ2V0aW5rbGluZy52MS5VcGRhdGVTbmFwc2hvdCItChpTZXRBdXRvbWF0aWNVcGRhdGVzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIIk8KG1NldEF1dG9tYXRpY1VwZGF0ZXNSZXNwb25zZRIwCgVzdGF0ZRgBIAEoCzIhLmRldi5nZXRpbmtsaW5nLnYxLlVwZGF0ZVNuYXBzaG90IhkKF1dhdGNoVXBkYXRlU3RhdGVSZXF1ZXN0IkwKGFdhdGNoVXBkYXRlU3RhdGVSZXNwb25zZRIwCgVzdGF0ZRgBIAEoCzIhLmRldi5nZXRpbmtsaW5nLnYxLlVwZGF0ZVNuYXBzaG90Ih0KG0dldERpYWdub3N0aWNzUmVwb3J0UmVxdWVzdCIuChxHZXREaWFnbm9zdGljc1JlcG9ydFJlc3BvbnNlEg4KBnJlcG9ydBgBIAEoCSIeChxHZXRTY3JlZW5zaG90U2V0dGluZ3NSZXF1ZXN0IkUKHUdldFNjcmVlbnNob3RTZXR0aW5nc1Jlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSEwoLZGlyZWN0b3JpZXMYAiADKAkiRAocU2V0U2NyZWVuc2hvdFNldHRpbmdzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIEhMKC2RpcmVjdG9yaWVzGAIgAygJIkUKHVNldFNjcmVlbnNob3RTZXR0aW5nc1Jlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSEwoLZGlyZWN0b3JpZXMYAiADKAkiHAoaTGlzdENvbm5lY3RlZEFpQXBwc1JlcXVlc3QiQQobTGlzdENvbm5lY3RlZEFpQXBwc1Jlc3BvbnNlEgwKBGFwcHMYASADKAkSFAoMbWNwX2h0dHBfdXJsGAIgASgJIjsKGVNldEFpQXBwQ29ubmVjdGlvblJlcXVlc3QSCwoDYXBwGAEgASgJEhEKCWNvbm5lY3RlZBgCIAEoCCItChpTZXRBaUFwcENvbm5lY3Rpb25SZXNwb25zZRIPCgdvdXRjb21lGAEgASgJIiQKFUhhbmRsZURlZXBMaW5rUmVxdWVzdBILCgN1cmwYASABKAkiSgoWSGFuZGxlRGVlcExpbmtSZXNwb25zZRIOCgZhY3Rpb24YASABKAkSFAoHaXRlbV9pZBgCIAEoCUgAiAEBQgoKCF9pdGVtX2lkKmYKDVVwZGF0ZUNoYW5uZWwSHgoaVVBEQVRFX0NIQU5ORUxfVU5TUEVDSUZJRUQQABIZChVVUERBVEVfQ0hBTk5FTF9TVEFCTEUQARIaChZVUERBVEVfQ0hBTk5FTF9OSUdIVExZEAIq7QEKDFVwZGF0ZVN0YXR1cxIdChlVUERBVEVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFgoSVVBEQVRFX1NUQVRVU19JRExFEAESGgoWVVBEQVRFX1NUQVRVU19DSEVDS0lORxACEhwKGFVQREFURV9TVEFUVVNfVVBfVE9fREFURRADEhsKF1VQREFURV9TVEFUVVNfQVZBSUxBQkxFEAQSHQoZVVBEQVRFX1NUQVRVU19ET1dOTE9BRElORxAFEhcKE1VQREFURV9TVEFUVVNfUkVBRFkQBhIXChNVUERBVEVfU1RBVFVTX0VSUk9SEAcy1AsKDkRlc2t0b3BTZXJ2aWNlEmUKDkdldFVwZGF0ZVN0YXRlEiguZGV2LmdldGlua2xpbmcudjEuR2V0VXBkYXRlU3RhdGVSZXF1ZXN0GikuZGV2LmdldGlua2xpbmcudjEuR2V0VXBkYXRlU3RhdGVSZXNwb25zZRJoCg9DaGVja0ZvclVwZGF0ZXMSKS5kZXYuZ2V0aW5rbGluZy52MS5DaGVja0ZvclVwZGF0ZXNSZXF1ZXN0GiouZGV2LmdldGlua2xpbmcudjEuQ2hlY2tGb3JVcGRhdGVzUmVzcG9uc2USZQoORG93bmxvYWRVcGRhdGUSKC5kZXYuZ2V0aW5rbGluZy52MS5Eb3dubG9hZFVwZGF0ZVJlcXVlc3QaKS5kZXYuZ2V0aW5rbGluZy52MS5Eb3dubG9hZFVwZGF0ZVJlc3BvbnNlEncKFENhbmNlbFVwZGF0ZURvd25sb2FkEi4uZGV2LmdldGlua2xpbmcudjEuQ2FuY2VsVXBkYXRlRG93bmxvYWRSZXF1ZXN0Gi8uZGV2LmdldGlua2xpbmcudjEuQ2FuY2VsVXBkYXRlRG93bmxvYWRSZXNwb25zZRJrChBTZXRVcGRhdGVDaGFubmVsEiouZGV2LmdldGlua2xpbmcudjEuU2V0VXBkYXRlQ2hhbm5lbFJlcXVlc3QaKy5kZXYuZ2V0aW5rbGluZy52MS5TZXRVcGRhdGVDaGFubmVsUmVzcG9uc2USdAoTU2V0QXV0b21hdGljVXBkYXRlcxItLmRldi5nZXRpbmtsaW5nLnYxLlNldEF1dG9tYXRpY1VwZGF0ZXNSZXF1ZXN0Gi4uZGV2LmdldGlua2xpbmcudjEuU2V0QXV0b21hdGljVXBkYXRlc1Jlc3BvbnNlEm0KEFdhdGNoVXBkYXRlU3RhdGUSKi5kZXYuZ2V0aW5rbGluZy52MS5XYXRjaFVwZGF0ZVN0YXRlUmVxdWVzdBorLmRldi5nZXRpbmtsaW5nLnYxLldhdGNoVXBkYXRlU3RhdGVSZXNwb25zZTABEncKFEdldERpYWdub3N0aWNzUmVwb3J0Ei4uZGV2LmdldGlua2xpbmcudjEuR2V0RGlhZ25vc3RpY3NSZXBvcnRSZXF1ZXN0Gi8uZGV2LmdldGlua2xpbmcudjEuR2V0RGlhZ25vc3RpY3NSZXBvcnRSZXNwb25zZRJ6ChVHZXRTY3JlZW5zaG90U2V0dGluZ3MSLy5kZXYuZ2V0aW5rbGluZy52MS5HZXRTY3JlZW5zaG90U2V0dGluZ3NSZXF1ZXN0GjAuZGV2LmdldGlua2xpbmcudjEuR2V0U2NyZWVuc2hvdFNldHRpbmdzUmVzcG9uc2USegoVU2V0U2NyZWVuc2hvdFNldHRpbmdzEi8uZGV2LmdldGlua2xpbmcudjEuU2V0U2NyZWVuc2hvdFNldHRpbmdzUmVxdWVzdBowLmRldi5nZXRpbmtsaW5nLnYxLlNldFNjcmVlbnNob3RTZXR0aW5nc1Jlc3BvbnNlEnQKE0xpc3RDb25uZWN0ZWRBaUFwcHMSLS5kZXYuZ2V0aW5rbGluZy52MS5MaXN0Q29ubmVjdGVkQWlBcHBzUmVxdWVzdBouLmRldi5nZXRpbmtsaW5nLnYxLkxpc3RDb25uZWN0ZWRBaUFwcHNSZXNwb25zZRJxChJTZXRBaUFwcENvbm5lY3Rpb24SLC5kZXYuZ2V0aW5rbGluZy52MS5TZXRBaUFwcENvbm5lY3Rpb25SZXF1ZXN0Gi0uZGV2LmdldGlua2xpbmcudjEuU2V0QWlBcHBDb25uZWN0aW9uUmVzcG9uc2USZQoOSGFuZGxlRGVlcExpbmsSKC5kZXYuZ2V0aW5rbGluZy52MS5IYW5kbGVEZWVwTGlua1JlcXVlc3QaKS5kZXYuZ2V0aW5rbGluZy52MS5IYW5kbGVEZWVwTGlua1Jlc3BvbnNlYgZwcm90bzM");
+  fileDesc("Ch9kZXYvZ2V0aW5rbGluZy92MS9kZXNrdG9wLnByb3RvEhFkZXYuZ2V0aW5rbGluZy52MSKWAQoOUmVsZWFzZVN1bW1hcnkSDwoHdmVyc2lvbhgBIAEoCRIQCgh0YWdfbmFtZRgCIAEoCRINCgVub3RlcxgDIAEoCRIZCgxwdWJsaXNoZWRfYXQYBCABKAlIAIgBARISCgphc3NldF9uYW1lGAUgASgJEhIKCmFzc2V0X3NpemUYBiABKARCDwoNX3B1Ymxpc2hlZF9hdCLzAgoOVXBkYXRlU25hcHNob3QSFwoPY3VycmVudF92ZXJzaW9uGAEgASgJEjEKB2NoYW5uZWwYAiABKA4yIC5kZXYuZ2V0aW5rbGluZy52MS5VcGRhdGVDaGFubmVsEhgKEGF1dG9tYXRpY19jaGVja3MYAyABKAgSLwoGc3RhdHVzGAQgASgOMh8uZGV2LmdldGlua2xpbmcudjEuVXBkYXRlU3RhdHVzEjcKB3JlbGVhc2UYBSABKAsyIS5kZXYuZ2V0aW5rbGluZy52MS5SZWxlYXNlU3VtbWFyeUgAiAEBEhgKEGRvd25sb2FkZWRfYnl0ZXMYBiABKAQSEwoLdG90YWxfYnl0ZXMYByABKAQSGAoLc3RhZ2VkX3BhdGgYCCABKAlIAYgBARIaCg1lcnJvcl9tZXNzYWdlGAkgASgJSAKIAQFCCgoIX3JlbGVhc2VCDgoMX3N0YWdlZF9wYXRoQhAKDl9lcnJvcl9tZXNzYWdlIhcKFUdldFVwZGF0ZVN0YXRlUmVxdWVzdCJKChZHZXRVcGRhdGVTdGF0ZVJlc3BvbnNlEjAKBXN0YXRlGAEgASgLMiEuZGV2LmdldGlua2xpbmcudjEuVXBkYXRlU25hcHNob3QiGAoWQ2hlY2tGb3JVcGRhdGVzUmVxdWVzdCJLChdDaGVja0ZvclVwZGF0ZXNSZXNwb25zZRIwCgVzdGF0ZRgBIAEoCzIhLmRldi5nZXRpbmtsaW5nLnYxLlVwZGF0ZVNuYXBzaG90IhcKFURvd25sb2FkVXBkYXRlUmVxdWVzdCJKChZEb3dubG9hZFVwZGF0ZVJlc3BvbnNlEjAKBXN0YXRlGAEgASgLMiEuZGV2LmdldGlua2xpbmcudjEuVXBkYXRlU25hcHNob3QiHQobQ2FuY2VsVXBkYXRlRG93bmxvYWRSZXF1ZXN0IlAKHENhbmNlbFVwZGF0ZURvd25sb2FkUmVzcG9uc2USMAoFc3RhdGUYASABKAsyIS5kZXYuZ2V0aW5rbGluZy52MS5VcGRhdGVTbmFwc2hvdCJMChdTZXRVcGRhdGVDaGFubmVsUmVxdWVzdBIxCgdjaGFubmVsGAEgASgOMiAuZGV2LmdldGlua2xpbmcudjEuVXBkYXRlQ2hhbm5lbCJMChhTZXRVcGRhdGVDaGFubmVsUmVzcG9uc2USMAoFc3RhdGUYASABKAsyIS5kZXYuZ2V0aW5rbGluZy52MS5VcGRhdGVTbmFwc2hvdCItChpTZXRBdXRvbWF0aWNVcGRhdGVzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIIk8KG1NldEF1dG9tYXRpY1VwZGF0ZXNSZXNwb25zZRIwCgVzdGF0ZRgBIAEoCzIhLmRldi5nZXRpbmtsaW5nLnYxLlVwZGF0ZVNuYXBzaG90IhkKF1dhdGNoVXBkYXRlU3RhdGVSZXF1ZXN0IkwKGFdhdGNoVXBkYXRlU3RhdGVSZXNwb25zZRIwCgVzdGF0ZRgBIAEoCzIhLmRldi5nZXRpbmtsaW5nLnYxLlVwZGF0ZVNuYXBzaG90Ih0KG0dldERpYWdub3N0aWNzUmVwb3J0UmVxdWVzdCIuChxHZXREaWFnbm9zdGljc1JlcG9ydFJlc3BvbnNlEg4KBnJlcG9ydBgBIAEoCSIeChxHZXRTY3JlZW5zaG90U2V0dGluZ3NSZXF1ZXN0IlcKEFNjcmVlbnNob3RGb2xkZXISEQoJZGlyZWN0b3J5GAEgASgJEg4KBnN0YXR1cxgCIAEoCRIUCgdtZXNzYWdlGAMgASgJSACIAQFCCgoIX21lc3NhZ2UirwEKHUdldFNjcmVlbnNob3RTZXR0aW5nc1Jlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSEwoLZGlyZWN0b3JpZXMYAiADKAkSNAoHZm9sZGVycxgDIAMoCzIjLmRldi5nZXRpbmtsaW5nLnYxLlNjcmVlbnNob3RGb2xkZXISEAoIaW1wb3J0ZWQYBCABKA0SFAoHbWVzc2FnZRgFIAEoCUgAiAEBQgoKCF9tZXNzYWdlIkQKHFNldFNjcmVlbnNob3RTZXR0aW5nc1JlcXVlc3QSDwoHZW5hYmxlZBgBIAEoCBITCgtkaXJlY3RvcmllcxgCIAMoCSKvAQodU2V0U2NyZWVuc2hvdFNldHRpbmdzUmVzcG9uc2USDwoHZW5hYmxlZBgBIAEoCBITCgtkaXJlY3RvcmllcxgCIAMoCRI0Cgdmb2xkZXJzGAMgAygLMiMuZGV2LmdldGlua2xpbmcudjEuU2NyZWVuc2hvdEZvbGRlchIQCghpbXBvcnRlZBgEIAEoDRIUCgdtZXNzYWdlGAUgASgJSACIAQFCCgoIX21lc3NhZ2UiHQobV2F0Y2hQYWlyaW5nUmVxdWVzdHNSZXF1ZXN0IkYKHFdhdGNoUGFpcmluZ1JlcXVlc3RzUmVzcG9uc2USFwoKcGVuZGluZ19pZBgBIAEoCUgAiAEBQg0KC19wZW5kaW5nX2lkIjgKG0Fuc3dlclBhaXJpbmdSZXF1ZXN0UmVxdWVzdBIKCgJpZBgBIAEoCRINCgVhbGxvdxgCIAEoCCIwChxBbnN3ZXJQYWlyaW5nUmVxdWVzdFJlc3BvbnNlEhAKCGFuc3dlcmVkGAEgASgIIhsKGURpc2Nvbm5lY3RCcm93c2Vyc1JlcXVlc3QiHAoaRGlzY29ubmVjdEJyb3dzZXJzUmVzcG9uc2UiFgoUQ2FwdHVyZVNjcmVlblJlcXVlc3QiXAoVQ2FwdHVyZVNjcmVlblJlc3BvbnNlEjYKBnN0YXR1cxgBIAEoDjImLmRldi5nZXRpbmtsaW5nLnYxLlNjcmVlbkNhcHR1cmVTdGF0dXMSCwoDcG5nGAIgASgMItABChdDaG9vc2VTY3JlZW5zaG90UmVxdWVzdBI1CgRraW5kGAEgASgOMicuZGV2LmdldGlua2xpbmcudjEuU2NyZWVuc2hvdENob2ljZUtpbmQSFAoHb3ZlcmxheRgCIAEoDUgAiAEBEgkKAXgYAyABKAESCQoBeRgEIAEoARINCgV3aWR0aBgFIAEoARIOCgZoZWlnaHQYBiABKAESEgoKdmlld193aWR0aBgHIAEoARITCgt2aWV3X2hlaWdodBgIIAEoAUIKCghfb3ZlcmxheSIsChhDaG9vc2VTY3JlZW5zaG90UmVzcG9uc2USEAoIYWNjZXB0ZWQYASABKAgiHAoaTGlzdENvbm5lY3RlZEFpQXBwc1JlcXVlc3QiQQobTGlzdENvbm5lY3RlZEFpQXBwc1Jlc3BvbnNlEgwKBGFwcHMYASADKAkSFAoMbWNwX2h0dHBfdXJsGAIgASgJIjsKGVNldEFpQXBwQ29ubmVjdGlvblJlcXVlc3QSCwoDYXBwGAEgASgJEhEKCWNvbm5lY3RlZBgCIAEoCCItChpTZXRBaUFwcENvbm5lY3Rpb25SZXNwb25zZRIPCgdvdXRjb21lGAEgASgJIiQKFUhhbmRsZURlZXBMaW5rUmVxdWVzdBILCgN1cmwYASABKAkiSgoWSGFuZGxlRGVlcExpbmtSZXNwb25zZRIOCgZhY3Rpb24YASABKAkSFAoHaXRlbV9pZBgCIAEoCUgAiAEBQgoKCF9pdGVtX2lkKmYKDVVwZGF0ZUNoYW5uZWwSHgoaVVBEQVRFX0NIQU5ORUxfVU5TUEVDSUZJRUQQABIZChVVUERBVEVfQ0hBTk5FTF9TVEFCTEUQARIaChZVUERBVEVfQ0hBTk5FTF9OSUdIVExZEAIq7QEKDFVwZGF0ZVN0YXR1cxIdChlVUERBVEVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFgoSVVBEQVRFX1NUQVRVU19JRExFEAESGgoWVVBEQVRFX1NUQVRVU19DSEVDS0lORxACEhwKGFVQREFURV9TVEFUVVNfVVBfVE9fREFURRADEhsKF1VQREFURV9TVEFUVVNfQVZBSUxBQkxFEAQSHQoZVVBEQVRFX1NUQVRVU19ET1dOTE9BRElORxAFEhcKE1VQREFURV9TVEFUVVNfUkVBRFkQBhIXChNVUERBVEVfU1RBVFVTX0VSUk9SEAcq1wEKE1NjcmVlbkNhcHR1cmVTdGF0dXMSJQohU0NSRUVOX0NBUFRVUkVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIgoeU0NSRUVOX0NBUFRVUkVfU1RBVFVTX0NBUFRVUkVEEAESIgoeU0NSRUVOX0NBUFRVUkVfU1RBVFVTX0NBTkNFTEVEEAISKgomU0NSRUVOX0NBUFRVUkVfU1RBVFVTX05FRURTX1BFUk1JU1NJT04QAxIlCiFTQ1JFRU5fQ0FQVFVSRV9TVEFUVVNfVU5BVkFJTEFCTEUQBCqnAQoUU2NyZWVuc2hvdENob2ljZUtpbmQSJgoiU0NSRUVOU0hPVF9DSE9JQ0VfS0lORF9VTlNQRUNJRklFRBAAEiEKHVNDUkVFTlNIT1RfQ0hPSUNFX0tJTkRfUkVHSU9OEAESIQodU0NSRUVOU0hPVF9DSE9JQ0VfS0lORF9TQ1JFRU4QAhIhCh1TQ1JFRU5TSE9UX0NIT0lDRV9LSU5EX0NBTkNFTBADMowQCg5EZXNrdG9wU2VydmljZRJlCg5HZXRVcGRhdGVTdGF0ZRIoLmRldi5nZXRpbmtsaW5nLnYxLkdldFVwZGF0ZVN0YXRlUmVxdWVzdBopLmRldi5nZXRpbmtsaW5nLnYxLkdldFVwZGF0ZVN0YXRlUmVzcG9uc2USaAoPQ2hlY2tGb3JVcGRhdGVzEikuZGV2LmdldGlua2xpbmcudjEuQ2hlY2tGb3JVcGRhdGVzUmVxdWVzdBoqLmRldi5nZXRpbmtsaW5nLnYxLkNoZWNrRm9yVXBkYXRlc1Jlc3BvbnNlEmUKDkRvd25sb2FkVXBkYXRlEiguZGV2LmdldGlua2xpbmcudjEuRG93bmxvYWRVcGRhdGVSZXF1ZXN0GikuZGV2LmdldGlua2xpbmcudjEuRG93bmxvYWRVcGRhdGVSZXNwb25zZRJ3ChRDYW5jZWxVcGRhdGVEb3dubG9hZBIuLmRldi5nZXRpbmtsaW5nLnYxLkNhbmNlbFVwZGF0ZURvd25sb2FkUmVxdWVzdBovLmRldi5nZXRpbmtsaW5nLnYxLkNhbmNlbFVwZGF0ZURvd25sb2FkUmVzcG9uc2USawoQU2V0VXBkYXRlQ2hhbm5lbBIqLmRldi5nZXRpbmtsaW5nLnYxLlNldFVwZGF0ZUNoYW5uZWxSZXF1ZXN0GisuZGV2LmdldGlua2xpbmcudjEuU2V0VXBkYXRlQ2hhbm5lbFJlc3BvbnNlEnQKE1NldEF1dG9tYXRpY1VwZGF0ZXMSLS5kZXYuZ2V0aW5rbGluZy52MS5TZXRBdXRvbWF0aWNVcGRhdGVzUmVxdWVzdBouLmRldi5nZXRpbmtsaW5nLnYxLlNldEF1dG9tYXRpY1VwZGF0ZXNSZXNwb25zZRJtChBXYXRjaFVwZGF0ZVN0YXRlEiouZGV2LmdldGlua2xpbmcudjEuV2F0Y2hVcGRhdGVTdGF0ZVJlcXVlc3QaKy5kZXYuZ2V0aW5rbGluZy52MS5XYXRjaFVwZGF0ZVN0YXRlUmVzcG9uc2UwARJ3ChRHZXREaWFnbm9zdGljc1JlcG9ydBIuLmRldi5nZXRpbmtsaW5nLnYxLkdldERpYWdub3N0aWNzUmVwb3J0UmVxdWVzdBovLmRldi5nZXRpbmtsaW5nLnYxLkdldERpYWdub3N0aWNzUmVwb3J0UmVzcG9uc2USegoVR2V0U2NyZWVuc2hvdFNldHRpbmdzEi8uZGV2LmdldGlua2xpbmcudjEuR2V0U2NyZWVuc2hvdFNldHRpbmdzUmVxdWVzdBowLmRldi5nZXRpbmtsaW5nLnYxLkdldFNjcmVlbnNob3RTZXR0aW5nc1Jlc3BvbnNlEnoKFVNldFNjcmVlbnNob3RTZXR0aW5ncxIvLmRldi5nZXRpbmtsaW5nLnYxLlNldFNjcmVlbnNob3RTZXR0aW5nc1JlcXVlc3QaMC5kZXYuZ2V0aW5rbGluZy52MS5TZXRTY3JlZW5zaG90U2V0dGluZ3NSZXNwb25zZRJ0ChNMaXN0Q29ubmVjdGVkQWlBcHBzEi0uZGV2LmdldGlua2xpbmcudjEuTGlzdENvbm5lY3RlZEFpQXBwc1JlcXVlc3QaLi5kZXYuZ2V0aW5rbGluZy52MS5MaXN0Q29ubmVjdGVkQWlBcHBzUmVzcG9uc2UScQoSU2V0QWlBcHBDb25uZWN0aW9uEiwuZGV2LmdldGlua2xpbmcudjEuU2V0QWlBcHBDb25uZWN0aW9uUmVxdWVzdBotLmRldi5nZXRpbmtsaW5nLnYxLlNldEFpQXBwQ29ubmVjdGlvblJlc3BvbnNlEmUKDkhhbmRsZURlZXBMaW5rEiguZGV2LmdldGlua2xpbmcudjEuSGFuZGxlRGVlcExpbmtSZXF1ZXN0GikuZGV2LmdldGlua2xpbmcudjEuSGFuZGxlRGVlcExpbmtSZXNwb25zZRJ5ChRXYXRjaFBhaXJpbmdSZXF1ZXN0cxIuLmRldi5nZXRpbmtsaW5nLnYxLldhdGNoUGFpcmluZ1JlcXVlc3RzUmVxdWVzdBovLmRldi5nZXRpbmtsaW5nLnYxLldhdGNoUGFpcmluZ1JlcXVlc3RzUmVzcG9uc2UwARJ3ChRBbnN3ZXJQYWlyaW5nUmVxdWVzdBIuLmRldi5nZXRpbmtsaW5nLnYxLkFuc3dlclBhaXJpbmdSZXF1ZXN0UmVxdWVzdBovLmRldi5nZXRpbmtsaW5nLnYxLkFuc3dlclBhaXJpbmdSZXF1ZXN0UmVzcG9uc2UScQoSRGlzY29ubmVjdEJyb3dzZXJzEiwuZGV2LmdldGlua2xpbmcudjEuRGlzY29ubmVjdEJyb3dzZXJzUmVxdWVzdBotLmRldi5nZXRpbmtsaW5nLnYxLkRpc2Nvbm5lY3RCcm93c2Vyc1Jlc3BvbnNlEmIKDUNhcHR1cmVTY3JlZW4SJy5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlU2NyZWVuUmVxdWVzdBooLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVTY3JlZW5SZXNwb25zZRJrChBDaG9vc2VTY3JlZW5zaG90EiouZGV2LmdldGlua2xpbmcudjEuQ2hvb3NlU2NyZWVuc2hvdFJlcXVlc3QaKy5kZXYuZ2V0aW5rbGluZy52MS5DaG9vc2VTY3JlZW5zaG90UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message dev.getinkling.v1.ReleaseSummary
@@ -373,6 +373,35 @@ export const GetScreenshotSettingsRequestSchema: GenMessage<GetScreenshotSetting
   messageDesc(file_dev_getinkling_v1_desktop, 18);
 
 /**
+ * @generated from message dev.getinkling.v1.ScreenshotFolder
+ */
+export type ScreenshotFolder = Message<"dev.getinkling.v1.ScreenshotFolder"> & {
+  /**
+   * @generated from field: string directory = 1;
+   */
+  directory: string;
+
+  /**
+   * "off", "watching", "missing-folder" or "error".
+   *
+   * @generated from field: string status = 2;
+   */
+  status: string;
+
+  /**
+   * @generated from field: optional string message = 3;
+   */
+  message?: string | undefined;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.ScreenshotFolder.
+ * Use `create(ScreenshotFolderSchema)` to create a new message.
+ */
+export const ScreenshotFolderSchema: GenMessage<ScreenshotFolder> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 19);
+
+/**
  * @generated from message dev.getinkling.v1.GetScreenshotSettingsResponse
  */
 export type GetScreenshotSettingsResponse = Message<"dev.getinkling.v1.GetScreenshotSettingsResponse"> & {
@@ -385,6 +414,23 @@ export type GetScreenshotSettingsResponse = Message<"dev.getinkling.v1.GetScreen
    * @generated from field: repeated string directories = 2;
    */
   directories: string[];
+
+  /**
+   * @generated from field: repeated dev.getinkling.v1.ScreenshotFolder folders = 3;
+   */
+  folders: ScreenshotFolder[];
+
+  /**
+   * Screenshots imported since inkling started.
+   *
+   * @generated from field: uint32 imported = 4;
+   */
+  imported: number;
+
+  /**
+   * @generated from field: optional string message = 5;
+   */
+  message?: string | undefined;
 };
 
 /**
@@ -392,7 +438,7 @@ export type GetScreenshotSettingsResponse = Message<"dev.getinkling.v1.GetScreen
  * Use `create(GetScreenshotSettingsResponseSchema)` to create a new message.
  */
 export const GetScreenshotSettingsResponseSchema: GenMessage<GetScreenshotSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 19);
+  messageDesc(file_dev_getinkling_v1_desktop, 20);
 
 /**
  * @generated from message dev.getinkling.v1.SetScreenshotSettingsRequest
@@ -414,7 +460,7 @@ export type SetScreenshotSettingsRequest = Message<"dev.getinkling.v1.SetScreens
  * Use `create(SetScreenshotSettingsRequestSchema)` to create a new message.
  */
 export const SetScreenshotSettingsRequestSchema: GenMessage<SetScreenshotSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 20);
+  messageDesc(file_dev_getinkling_v1_desktop, 21);
 
 /**
  * @generated from message dev.getinkling.v1.SetScreenshotSettingsResponse
@@ -429,6 +475,21 @@ export type SetScreenshotSettingsResponse = Message<"dev.getinkling.v1.SetScreen
    * @generated from field: repeated string directories = 2;
    */
   directories: string[];
+
+  /**
+   * @generated from field: repeated dev.getinkling.v1.ScreenshotFolder folders = 3;
+   */
+  folders: ScreenshotFolder[];
+
+  /**
+   * @generated from field: uint32 imported = 4;
+   */
+  imported: number;
+
+  /**
+   * @generated from field: optional string message = 5;
+   */
+  message?: string | undefined;
 };
 
 /**
@@ -436,7 +497,220 @@ export type SetScreenshotSettingsResponse = Message<"dev.getinkling.v1.SetScreen
  * Use `create(SetScreenshotSettingsResponseSchema)` to create a new message.
  */
 export const SetScreenshotSettingsResponseSchema: GenMessage<SetScreenshotSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 21);
+  messageDesc(file_dev_getinkling_v1_desktop, 22);
+
+/**
+ * @generated from message dev.getinkling.v1.WatchPairingRequestsRequest
+ */
+export type WatchPairingRequestsRequest = Message<"dev.getinkling.v1.WatchPairingRequestsRequest"> & {
+};
+
+/**
+ * Describes the message dev.getinkling.v1.WatchPairingRequestsRequest.
+ * Use `create(WatchPairingRequestsRequestSchema)` to create a new message.
+ */
+export const WatchPairingRequestsRequestSchema: GenMessage<WatchPairingRequestsRequest> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 23);
+
+/**
+ * @generated from message dev.getinkling.v1.WatchPairingRequestsResponse
+ */
+export type WatchPairingRequestsResponse = Message<"dev.getinkling.v1.WatchPairingRequestsResponse"> & {
+  /**
+   * The browser extension waiting to be allowed, if one is.
+   *
+   * @generated from field: optional string pending_id = 1;
+   */
+  pendingId?: string | undefined;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.WatchPairingRequestsResponse.
+ * Use `create(WatchPairingRequestsResponseSchema)` to create a new message.
+ */
+export const WatchPairingRequestsResponseSchema: GenMessage<WatchPairingRequestsResponse> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 24);
+
+/**
+ * @generated from message dev.getinkling.v1.AnswerPairingRequestRequest
+ */
+export type AnswerPairingRequestRequest = Message<"dev.getinkling.v1.AnswerPairingRequestRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: bool allow = 2;
+   */
+  allow: boolean;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.AnswerPairingRequestRequest.
+ * Use `create(AnswerPairingRequestRequestSchema)` to create a new message.
+ */
+export const AnswerPairingRequestRequestSchema: GenMessage<AnswerPairingRequestRequest> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 25);
+
+/**
+ * @generated from message dev.getinkling.v1.AnswerPairingRequestResponse
+ */
+export type AnswerPairingRequestResponse = Message<"dev.getinkling.v1.AnswerPairingRequestResponse"> & {
+  /**
+   * False when that request is no longer waiting.
+   *
+   * @generated from field: bool answered = 1;
+   */
+  answered: boolean;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.AnswerPairingRequestResponse.
+ * Use `create(AnswerPairingRequestResponseSchema)` to create a new message.
+ */
+export const AnswerPairingRequestResponseSchema: GenMessage<AnswerPairingRequestResponse> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 26);
+
+/**
+ * Every connected browser has to ask to be allowed again.
+ *
+ * @generated from message dev.getinkling.v1.DisconnectBrowsersRequest
+ */
+export type DisconnectBrowsersRequest = Message<"dev.getinkling.v1.DisconnectBrowsersRequest"> & {
+};
+
+/**
+ * Describes the message dev.getinkling.v1.DisconnectBrowsersRequest.
+ * Use `create(DisconnectBrowsersRequestSchema)` to create a new message.
+ */
+export const DisconnectBrowsersRequestSchema: GenMessage<DisconnectBrowsersRequest> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 27);
+
+/**
+ * @generated from message dev.getinkling.v1.DisconnectBrowsersResponse
+ */
+export type DisconnectBrowsersResponse = Message<"dev.getinkling.v1.DisconnectBrowsersResponse"> & {
+};
+
+/**
+ * Describes the message dev.getinkling.v1.DisconnectBrowsersResponse.
+ * Use `create(DisconnectBrowsersResponseSchema)` to create a new message.
+ */
+export const DisconnectBrowsersResponseSchema: GenMessage<DisconnectBrowsersResponse> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 28);
+
+/**
+ * Freezes every display under an overlay and waits for the choice.
+ *
+ * @generated from message dev.getinkling.v1.CaptureScreenRequest
+ */
+export type CaptureScreenRequest = Message<"dev.getinkling.v1.CaptureScreenRequest"> & {
+};
+
+/**
+ * Describes the message dev.getinkling.v1.CaptureScreenRequest.
+ * Use `create(CaptureScreenRequestSchema)` to create a new message.
+ */
+export const CaptureScreenRequestSchema: GenMessage<CaptureScreenRequest> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 29);
+
+/**
+ * @generated from message dev.getinkling.v1.CaptureScreenResponse
+ */
+export type CaptureScreenResponse = Message<"dev.getinkling.v1.CaptureScreenResponse"> & {
+  /**
+   * @generated from field: dev.getinkling.v1.ScreenCaptureStatus status = 1;
+   */
+  status: ScreenCaptureStatus;
+
+  /**
+   * @generated from field: bytes png = 2;
+   */
+  png: Uint8Array;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.CaptureScreenResponse.
+ * Use `create(CaptureScreenResponseSchema)` to create a new message.
+ */
+export const CaptureScreenResponseSchema: GenMessage<CaptureScreenResponse> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 30);
+
+/**
+ * @generated from message dev.getinkling.v1.ChooseScreenshotRequest
+ */
+export type ChooseScreenshotRequest = Message<"dev.getinkling.v1.ChooseScreenshotRequest"> & {
+  /**
+   * @generated from field: dev.getinkling.v1.ScreenshotChoiceKind kind = 1;
+   */
+  kind: ScreenshotChoiceKind;
+
+  /**
+   * The overlay the choice was made on; the primary display when unset.
+   *
+   * @generated from field: optional uint32 overlay = 2;
+   */
+  overlay?: number | undefined;
+
+  /**
+   * A region and the overlay's size, both in its CSS pixels.
+   *
+   * @generated from field: double x = 3;
+   */
+  x: number;
+
+  /**
+   * @generated from field: double y = 4;
+   */
+  y: number;
+
+  /**
+   * @generated from field: double width = 5;
+   */
+  width: number;
+
+  /**
+   * @generated from field: double height = 6;
+   */
+  height: number;
+
+  /**
+   * @generated from field: double view_width = 7;
+   */
+  viewWidth: number;
+
+  /**
+   * @generated from field: double view_height = 8;
+   */
+  viewHeight: number;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.ChooseScreenshotRequest.
+ * Use `create(ChooseScreenshotRequestSchema)` to create a new message.
+ */
+export const ChooseScreenshotRequestSchema: GenMessage<ChooseScreenshotRequest> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 31);
+
+/**
+ * @generated from message dev.getinkling.v1.ChooseScreenshotResponse
+ */
+export type ChooseScreenshotResponse = Message<"dev.getinkling.v1.ChooseScreenshotResponse"> & {
+  /**
+   * False when no capture is waiting.
+   *
+   * @generated from field: bool accepted = 1;
+   */
+  accepted: boolean;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.ChooseScreenshotResponse.
+ * Use `create(ChooseScreenshotResponseSchema)` to create a new message.
+ */
+export const ChooseScreenshotResponseSchema: GenMessage<ChooseScreenshotResponse> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_desktop, 32);
 
 /**
  * @generated from message dev.getinkling.v1.ListConnectedAiAppsRequest
@@ -449,7 +723,7 @@ export type ListConnectedAiAppsRequest = Message<"dev.getinkling.v1.ListConnecte
  * Use `create(ListConnectedAiAppsRequestSchema)` to create a new message.
  */
 export const ListConnectedAiAppsRequestSchema: GenMessage<ListConnectedAiAppsRequest> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 22);
+  messageDesc(file_dev_getinkling_v1_desktop, 33);
 
 /**
  * @generated from message dev.getinkling.v1.ListConnectedAiAppsResponse
@@ -471,7 +745,7 @@ export type ListConnectedAiAppsResponse = Message<"dev.getinkling.v1.ListConnect
  * Use `create(ListConnectedAiAppsResponseSchema)` to create a new message.
  */
 export const ListConnectedAiAppsResponseSchema: GenMessage<ListConnectedAiAppsResponse> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 23);
+  messageDesc(file_dev_getinkling_v1_desktop, 34);
 
 /**
  * @generated from message dev.getinkling.v1.SetAiAppConnectionRequest
@@ -493,7 +767,7 @@ export type SetAiAppConnectionRequest = Message<"dev.getinkling.v1.SetAiAppConne
  * Use `create(SetAiAppConnectionRequestSchema)` to create a new message.
  */
 export const SetAiAppConnectionRequestSchema: GenMessage<SetAiAppConnectionRequest> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 24);
+  messageDesc(file_dev_getinkling_v1_desktop, 35);
 
 /**
  * @generated from message dev.getinkling.v1.SetAiAppConnectionResponse
@@ -510,7 +784,7 @@ export type SetAiAppConnectionResponse = Message<"dev.getinkling.v1.SetAiAppConn
  * Use `create(SetAiAppConnectionResponseSchema)` to create a new message.
  */
 export const SetAiAppConnectionResponseSchema: GenMessage<SetAiAppConnectionResponse> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 25);
+  messageDesc(file_dev_getinkling_v1_desktop, 36);
 
 /**
  * @generated from message dev.getinkling.v1.HandleDeepLinkRequest
@@ -527,7 +801,7 @@ export type HandleDeepLinkRequest = Message<"dev.getinkling.v1.HandleDeepLinkReq
  * Use `create(HandleDeepLinkRequestSchema)` to create a new message.
  */
 export const HandleDeepLinkRequestSchema: GenMessage<HandleDeepLinkRequest> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 26);
+  messageDesc(file_dev_getinkling_v1_desktop, 37);
 
 /**
  * @generated from message dev.getinkling.v1.HandleDeepLinkResponse
@@ -549,7 +823,7 @@ export type HandleDeepLinkResponse = Message<"dev.getinkling.v1.HandleDeepLinkRe
  * Use `create(HandleDeepLinkResponseSchema)` to create a new message.
  */
 export const HandleDeepLinkResponseSchema: GenMessage<HandleDeepLinkResponse> = /*@__PURE__*/
-  messageDesc(file_dev_getinkling_v1_desktop, 27);
+  messageDesc(file_dev_getinkling_v1_desktop, 38);
 
 /**
  * @generated from enum dev.getinkling.v1.UpdateChannel
@@ -627,6 +901,75 @@ export enum UpdateStatus {
  */
 export const UpdateStatusSchema: GenEnum<UpdateStatus> = /*@__PURE__*/
   enumDesc(file_dev_getinkling_v1_desktop, 1);
+
+/**
+ * @generated from enum dev.getinkling.v1.ScreenCaptureStatus
+ */
+export enum ScreenCaptureStatus {
+  /**
+   * @generated from enum value: SCREEN_CAPTURE_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SCREEN_CAPTURE_STATUS_CAPTURED = 1;
+   */
+  CAPTURED = 1,
+
+  /**
+   * @generated from enum value: SCREEN_CAPTURE_STATUS_CANCELED = 2;
+   */
+  CANCELED = 2,
+
+  /**
+   * macOS has not given inkling screen recording.
+   *
+   * @generated from enum value: SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION = 3;
+   */
+  NEEDS_PERMISSION = 3,
+
+  /**
+   * @generated from enum value: SCREEN_CAPTURE_STATUS_UNAVAILABLE = 4;
+   */
+  UNAVAILABLE = 4,
+}
+
+/**
+ * Describes the enum dev.getinkling.v1.ScreenCaptureStatus.
+ */
+export const ScreenCaptureStatusSchema: GenEnum<ScreenCaptureStatus> = /*@__PURE__*/
+  enumDesc(file_dev_getinkling_v1_desktop, 2);
+
+/**
+ * @generated from enum dev.getinkling.v1.ScreenshotChoiceKind
+ */
+export enum ScreenshotChoiceKind {
+  /**
+   * @generated from enum value: SCREENSHOT_CHOICE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SCREENSHOT_CHOICE_KIND_REGION = 1;
+   */
+  REGION = 1,
+
+  /**
+   * @generated from enum value: SCREENSHOT_CHOICE_KIND_SCREEN = 2;
+   */
+  SCREEN = 2,
+
+  /**
+   * @generated from enum value: SCREENSHOT_CHOICE_KIND_CANCEL = 3;
+   */
+  CANCEL = 3,
+}
+
+/**
+ * Describes the enum dev.getinkling.v1.ScreenshotChoiceKind.
+ */
+export const ScreenshotChoiceKindSchema: GenEnum<ScreenshotChoiceKind> = /*@__PURE__*/
+  enumDesc(file_dev_getinkling_v1_desktop, 3);
 
 /**
  * @generated from service dev.getinkling.v1.DesktopService
@@ -735,6 +1078,46 @@ export const DesktopService: GenService<{
     methodKind: "unary";
     input: typeof HandleDeepLinkRequestSchema;
     output: typeof HandleDeepLinkResponseSchema;
+  },
+  /**
+   * @generated from rpc dev.getinkling.v1.DesktopService.WatchPairingRequests
+   */
+  watchPairingRequests: {
+    methodKind: "server_streaming";
+    input: typeof WatchPairingRequestsRequestSchema;
+    output: typeof WatchPairingRequestsResponseSchema;
+  },
+  /**
+   * @generated from rpc dev.getinkling.v1.DesktopService.AnswerPairingRequest
+   */
+  answerPairingRequest: {
+    methodKind: "unary";
+    input: typeof AnswerPairingRequestRequestSchema;
+    output: typeof AnswerPairingRequestResponseSchema;
+  },
+  /**
+   * @generated from rpc dev.getinkling.v1.DesktopService.DisconnectBrowsers
+   */
+  disconnectBrowsers: {
+    methodKind: "unary";
+    input: typeof DisconnectBrowsersRequestSchema;
+    output: typeof DisconnectBrowsersResponseSchema;
+  },
+  /**
+   * @generated from rpc dev.getinkling.v1.DesktopService.CaptureScreen
+   */
+  captureScreen: {
+    methodKind: "unary";
+    input: typeof CaptureScreenRequestSchema;
+    output: typeof CaptureScreenResponseSchema;
+  },
+  /**
+   * @generated from rpc dev.getinkling.v1.DesktopService.ChooseScreenshot
+   */
+  chooseScreenshot: {
+    methodKind: "unary";
+    input: typeof ChooseScreenshotRequestSchema;
+    output: typeof ChooseScreenshotResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_dev_getinkling_v1_desktop, 0);

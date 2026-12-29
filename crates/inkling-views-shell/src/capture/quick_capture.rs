@@ -208,12 +208,25 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
             .justify_between()
             .gap(8.0)
             .child(
-                Button::new("Blank untitled note")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Regular)
-                    .on_press(InklingApp::create_untitled_note_and_open)
-                    .build(k)
-                    .key("capture-untitled-btn"),
+                row()
+                    .items_center()
+                    .gap(8.0)
+                    .child(
+                        Button::new("Blank untitled note")
+                            .variant(ButtonVariant::Neutral)
+                            .control_size(ControlSize::Regular)
+                            .on_press(InklingApp::create_untitled_note_and_open)
+                            .build(k)
+                            .key("capture-untitled-btn"),
+                    )
+                    .child(
+                        Button::new("Screenshot")
+                            .variant(ButtonVariant::Ghost)
+                            .control_size(ControlSize::Regular)
+                            .on_press(InklingApp::take_screenshot)
+                            .build(k)
+                            .key("capture-screenshot-btn"),
+                    ),
             )
             .child(
                 row()

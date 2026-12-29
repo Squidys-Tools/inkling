@@ -6,18 +6,26 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use clap::Parser;
 use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
 };
+use inkling_app_state::state::{BackendFeed, FeedSender};
 use inkling_app_state::{InklingApp, UpdateChannel};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
-use inkling_protocol::{LibraryCard, Space, SpaceColor, SpaceQuery};
+use inkling_protocol::{CAPTURE_RECEIVER_PORTS, LibraryCard, Space, SpaceColor, SpaceQuery};
+use inkling_server::extension::ExtensionAccess;
+use inkling_server::state::AppState;
 use inkling_updater::{UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase};
+use rune::AppHandle;
+
+use crate::live;
+use crate::screen::{self, RuneScreenHost};
 
 static PENDING_INIT: OnceLock<Mutex<Option<InklingApp>>> = OnceLock::new();
 
@@ -40,6 +48,10 @@ pub struct DesktopArgs {
     /// Optional loopback port for the embedded `ConnectRPC` + `/mcp` receiver (`0` picks ephemeral).
     #[arg(long, env = "INKLING_PORT", default_value_t = 41930)]
     pub port: u16,
+
+    /// Ports the browser extension looks on; only tests change them.
+    #[arg(skip = CAPTURE_RECEIVER_PORTS.to_vec())]
+    pub receiver_ports: Vec<u16>,
 }
 
 /// Owns the live Tokio runtime and embedded backend host for the lifetime of the GUI window.
@@ -47,9 +59,24 @@ pub struct DesktopArgs {
 pub struct LiveDesktopSession {
     runtime: tokio::runtime::Runtime,
     host: Option<RunningDesktopHost>,
+    /// Set when a screenshot overlay could not be put on screen.
+    no_overlay: Arc<AtomicBool>,
 }
 
 impl LiveDesktopSession {
+    /// Gives screenshots the window to hide and the app to draw their overlays with. Without
+    /// this they report that the screen can't be captured.
+    pub fn attach_window(&self, window: AppHandle<InklingApp>) {
+        if let Some(host) = &self.host {
+            let capture = &host.state.screen;
+            capture.set_host(Arc::new(RuneScreenHost::new(
+                window,
+                capture,
+                Arc::clone(&self.no_overlay),
+            )));
+        }
+    }
+
     /// Gracefully stops the embedded loopback server, job workers, and update scheduler.
     pub fn shutdown(mut self) {
         if let Some(host) = self.host.take() {
@@ -85,12 +112,14 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         return Ok(LiveDesktopSession {
             runtime,
             host: None,
+            no_overlay: Arc::default(),
         });
     }
 
     let lib_dir = resolve_library_dir(args.library.clone());
     let mut cfg = DesktopConfig::for_library(lib_dir.clone());
     cfg.bind_addr = SocketAddr::from(([127, 0, 0, 1], args.port));
+    cfg.receiver_ports.clone_from(&args.receiver_ports);
 
     let host = match runtime.block_on(RunningDesktopHost::start(cfg.clone())) {
         Ok(host) => host,
@@ -100,6 +129,9 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         }
         Err(err) => return Err(err),
     };
+
+    // Listen before reading, so a save that lands in between is not missed.
+    let changes = host.state.changes.subscribe();
 
     let (store, saved_theme, agent_read, agent_save) = runtime.block_on(async {
         let store = snapshot_from_db(&host.state.db).await.unwrap_or_default();
@@ -135,27 +167,44 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         app.settings.agent_save_enabled = save;
     }
     app.settings.library_path_display = lib_dir.display().to_string();
-    app.settings.receiver_port = host.bound_addr.port();
-    app.settings.extension_connected = true;
+    app.settings.receiver_port = host.receiver_addr.map_or(0, |addr| addr.port());
+    app.settings.extension_connected = host.state.extension.is_connected();
     app.settings.pairing_token_preview = mask_token(&host.info.pairing_token);
     app.settings
         .mcp_endpoint
         .clone_from(&host.info.mcp_http_url);
     app.settings.database_size_label = format_db_size(&LibraryPaths::new(&lib_dir).database());
 
+    let (feed_sender, feed) = BackendFeed::channel();
+    let no_overlay = Arc::new(AtomicBool::new(false));
     let sink = LiveDesktopSink {
         inner: SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle().clone()),
         db: host.state.db.clone(),
         paths: LibraryPaths::new(&lib_dir),
         updater: Arc::clone(&host.state.updater),
+        extension: Arc::clone(&host.state.extension),
         handle: runtime.handle().clone(),
+        state: host.state.clone(),
+        feed: feed_sender.clone(),
+        no_overlay: Arc::clone(&no_overlay),
     };
     app.set_persistence(Arc::new(sink));
+    app.feed = Some(feed);
+    runtime.spawn(live::follow_library(
+        host.state.db.clone(),
+        changes,
+        feed_sender.clone(),
+    ));
+    runtime.spawn(live::follow_browser(
+        Arc::clone(&host.state.extension),
+        feed_sender,
+    ));
 
     stage_initial_app(app);
     Ok(LiveDesktopSession {
         runtime,
         host: Some(host),
+        no_overlay,
     })
 }
 
@@ -209,7 +258,11 @@ struct LiveDesktopSink {
     db: LibraryDb,
     paths: LibraryPaths,
     updater: Arc<UpdateController>,
+    extension: Arc<ExtensionAccess>,
     handle: tokio::runtime::Handle,
+    state: AppState,
+    feed: FeedSender,
+    no_overlay: Arc<AtomicBool>,
 }
 
 impl PersistenceSink for LiveDesktopSink {
@@ -278,6 +331,28 @@ impl PersistenceSink for LiveDesktopSink {
         ))
     }
 
+    fn take_screenshot(&self, space: Option<&str>) -> Result<(), String> {
+        self.handle.spawn(screen::take(
+            self.state.clone(),
+            space.map(ToOwned::to_owned),
+            Arc::clone(&self.no_overlay),
+            self.feed.clone(),
+        ));
+        Ok(())
+    }
+
+    fn answer_pairing(&self, request: &str, allow: bool) -> Result<bool, String> {
+        self.extension
+            .answer(request, allow)
+            .map_err(|err| format!("Couldn't connect the browser: {err}"))
+    }
+
+    fn disconnect_browsers(&self) -> Result<(), String> {
+        self.extension
+            .disconnect_all()
+            .map_err(|err| format!("Couldn't disconnect browsers: {err}"))
+    }
+
     fn check_updates(&self, channel: UpdateChannel) -> Option<String> {
         let target_channel = match channel {
             UpdateChannel::Stable => UpdaterChannel::Stable,
@@ -305,6 +380,10 @@ impl PersistenceSink for LiveDesktopSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use inkling_app_state::Route;
+    use inkling_protocol::SpaceKind;
+    use inkling_protocol::rpc::CreateSpaceInput;
+    use inkling_screenshots::capture::{Choice, Display, Frame, GrabError, ScreenHost};
 
     #[test]
     fn boots_real_embedded_desktop_session_and_exports_backup() {
@@ -315,12 +394,13 @@ mod tests {
             library: Some(dir.clone()),
             demo: false,
             port: 0,
+            receiver_ports: vec![0],
         };
         let session = boot_desktop_session(&args).expect("boot embedded session");
         let mut app = take_staged_init();
 
         assert!(app.settings.receiver_port > 0);
-        assert!(app.settings.extension_connected);
+        assert!(!app.settings.extension_connected);
         assert!(app.settings.mcp_endpoint.ends_with("/mcp"));
         assert_eq!(app.library.cards.len(), 0);
 
@@ -336,5 +416,140 @@ mod tests {
 
         session.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Applies what the backend sends until `done` holds, as the window does on each wake.
+    fn wait_for(app: &mut InklingApp, done: impl Fn(&InklingApp) -> bool) {
+        for _ in 0..250 {
+            app.apply_backend_events();
+            if done(app) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("the window never heard about it: {app:?}");
+    }
+
+    #[test]
+    fn a_browser_connects_and_its_saves_show_in_the_open_window() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let args = DesktopArgs {
+            library: Some(dir.path().to_path_buf()),
+            demo: false,
+            port: 0,
+            receiver_ports: vec![0],
+        };
+        let session = boot_desktop_session(&args).expect("boot embedded session");
+        let mut app = take_staged_init();
+        let state = &session.host.as_ref().expect("live").state;
+
+        let request = state.extension.request().expect("random").expect("request");
+        wait_for(&mut app, |app| app.pairing_request.is_some());
+        app.answer_pairing(true);
+        assert!(app.pairing_request.is_none());
+        wait_for(&mut app, |app| app.settings.extension_connected);
+        assert!(matches!(
+            state.extension.poll(&request),
+            inkling_server::extension::PairingAnswer::Approved(_)
+        ));
+
+        let saved = session
+            .runtime
+            .block_on(
+                state
+                    .db
+                    .create_note(inkling_protocol::rpc::CreateNoteInput {
+                        title: Some("From the browser".to_owned()),
+                        body: "A line worth keeping".to_owned(),
+                        metadata: None,
+                        sample: None,
+                    }),
+            )
+            .expect("save");
+        state.emit_item_changed(&saved.detail.id);
+        wait_for(&mut app, |app| {
+            app.library.card_by_id(&saved.detail.id).is_some()
+        });
+        assert_eq!(app.library.bodies[&saved.detail.id], "A line worth keeping");
+
+        app.disconnect_browsers();
+        assert!(!app.settings.extension_connected);
+
+        session.shutdown();
+    }
+
+    /// A display of four white pixels, with no window system behind it.
+    struct BlankScreen;
+
+    impl ScreenHost for BlankScreen {
+        fn grab(&self) -> Result<Vec<Frame>, GrabError> {
+            Ok(vec![Frame {
+                display: Display {
+                    x: 0,
+                    y: 0,
+                    width: 2,
+                    height: 2,
+                    primary: true,
+                },
+                image: image::RgbaImage::from_pixel(2, 2, image::Rgba([255; 4])),
+            }])
+        }
+        fn open_overlays(&self, _: &[Display]) -> Result<(), GrabError> {
+            Ok(())
+        }
+        fn show_overlays(&self) {}
+        fn finish(&self) {}
+    }
+
+    #[test]
+    fn a_screenshot_lands_in_the_space_that_was_open() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let args = DesktopArgs {
+            library: Some(dir.path().to_path_buf()),
+            demo: false,
+            port: 0,
+            receiver_ports: vec![0],
+        };
+        let session = boot_desktop_session(&args).expect("boot embedded session");
+        let mut app = take_staged_init();
+
+        // Without a window system, the person is told why nothing happened.
+        app.take_screenshot();
+        wait_for(&mut app, |app| {
+            app.toast.as_ref().is_some_and(|toast| toast.is_error)
+        });
+
+        let state = &session.host.as_ref().expect("live").state;
+        state.screen.set_host(Arc::new(BlankScreen));
+        let space = session
+            .runtime
+            .block_on(state.db.create_space(CreateSpaceInput {
+                name: "Shots".to_owned(),
+                color: None,
+                query: None,
+                kind: Some(SpaceKind::Regular),
+            }))
+            .expect("space");
+        app.toast = None;
+        app.route = Route::Space(space.id.clone());
+        app.take_screenshot();
+        for _ in 0..250 {
+            if state.screen.choose(Choice::Screen { overlay: None }) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        wait_for(&mut app, |app| {
+            app.library.cards.iter().any(|card| {
+                app.library
+                    .space_members
+                    .get(&space.id)
+                    .is_some_and(|members| members.contains(&card.id))
+            })
+        });
+        assert_eq!(app.library.cards[0].kind, "Image");
+        assert!(app.toast.is_none());
+
+        session.shutdown();
     }
 }

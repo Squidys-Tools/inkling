@@ -9,43 +9,65 @@ use super::setting_toggle_row;
 
 pub(super) fn extension_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
+    let connected = s.settings.extension_connected;
+    let reachable = s.settings.receiver_port != 0;
+    let (address, help) = if reachable {
+        (
+            format!("127.0.0.1:{}", s.settings.receiver_port),
+            "To connect a browser, press Connect in the inkling extension.",
+        )
+    } else {
+        (
+            "No port free".to_owned(),
+            "Ports 17872, 27872 and 37872 are all in use. Close what holds them, then restart inkling.",
+        )
+    };
+    let status = if connected {
+        status_chip("Connected", t.success_strong, t.success_soft, t.success, k)
+    } else {
+        status_chip("Not connected", t.muted, t.surface, t.border, k)
+    };
+    let mut panel = col()
+        .w_full()
+        .padding(16.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(t.sunken)
+        .border(1.0, t.border)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(
+                    text(address)
+                        .font(inkling_rune_kit::sized(k.ty.mono, 12.5))
+                        .color(t.ink_strong),
+                )
+                .child(status),
+        )
+        .child(
+            text(help)
+                .font(inkling_rune_kit::sized(k.ty.small, 11.5))
+                .color(t.muted),
+        );
+    if connected {
+        panel = panel.child(
+            row().child(
+                Button::new("Disconnect browsers")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Regular)
+                    .on_press(InklingApp::disconnect_browsers)
+                    .build(k)
+                    .key("extension-disconnect-btn"),
+            ),
+        );
+    }
     col()
         .w_full()
         .gap(14.0)
-        .child(section_eyebrow("Browser Extension Receiver", k))
-        .child(
-            col()
-                .w_full()
-                .padding(16.0)
-                .gap(8.0)
-                .radius(12.0)
-                .fill(t.sunken)
-                .border(1.0, t.border)
-                .child(
-                    row()
-                        .w_full()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            text(format!("127.0.0.1:{}", s.settings.receiver_port))
-                                .font(inkling_rune_kit::sized(k.ty.mono, 12.5))
-                                .color(t.ink_strong),
-                        )
-                        .child(if s.settings.extension_connected {
-                            status_chip("Listening", t.success_strong, t.success_soft, t.success, k)
-                        } else {
-                            status_chip("Offline", t.muted, t.surface, t.border, k)
-                        }),
-                )
-                .child(
-                    text(format!(
-                        "Pairing token: {}",
-                        s.settings.pairing_token_preview
-                    ))
-                    .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
-                    .color(t.muted),
-                ),
-        )
+        .child(section_eyebrow("Browser Extension", k))
+        .child(panel)
 }
 
 pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {

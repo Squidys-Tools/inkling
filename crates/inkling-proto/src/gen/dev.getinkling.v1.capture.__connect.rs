@@ -1,3 +1,19 @@
+///Shorthand for `OwnedView<RequestPairingRequestView<'static>>`.
+pub type OwnedRequestPairingRequestView = ::buffa::view::OwnedView<
+    __buffa::view::RequestPairingRequestView<'static>,
+>;
+///Shorthand for `OwnedView<RequestPairingResponseView<'static>>`.
+pub type OwnedRequestPairingResponseView = ::buffa::view::OwnedView<
+    __buffa::view::RequestPairingResponseView<'static>,
+>;
+///Shorthand for `OwnedView<PollPairingRequestView<'static>>`.
+pub type OwnedPollPairingRequestView = ::buffa::view::OwnedView<
+    __buffa::view::PollPairingRequestView<'static>,
+>;
+///Shorthand for `OwnedView<PollPairingResponseView<'static>>`.
+pub type OwnedPollPairingResponseView = ::buffa::view::OwnedView<
+    __buffa::view::PollPairingResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<CapturePageRequestView<'static>>`.
 pub type OwnedCapturePageRequestView = ::buffa::view::OwnedView<
     __buffa::view::CapturePageRequestView<'static>,
@@ -38,6 +54,70 @@ pub type OwnedReportExtensionFailuresRequestView = ::buffa::view::OwnedView<
 pub type OwnedReportExtensionFailuresResponseView = ::buffa::view::OwnedView<
     __buffa::view::ReportExtensionFailuresResponseView<'static>,
 >;
+impl ::connectrpc::Encodable<RequestPairingResponse>
+for __buffa::view::RequestPairingResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<RequestPairingResponse>
+for ::buffa::view::OwnedView<__buffa::view::RequestPairingResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<PollPairingResponse>
+for __buffa::view::PollPairingResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<PollPairingResponse>
+for ::buffa::view::OwnedView<__buffa::view::PollPairingResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 impl ::connectrpc::Encodable<CapturePageResponse>
 for __buffa::view::CapturePageResponseView<'_> {
     fn encode(
@@ -202,6 +282,18 @@ for ::buffa::view::OwnedView<
 }
 /// Full service name for this service.
 pub const CAPTURE_SERVICE_SERVICE_NAME: &str = "dev.getinkling.v1.CaptureService";
+/// Static [`Spec`](::connectrpc::Spec) for the `RequestPairing` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CAPTURE_SERVICE_REQUEST_PAIRING_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.CaptureService/RequestPairing",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `PollPairing` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CAPTURE_SERVICE_POLL_PAIRING_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.CaptureService/PollPairing",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `CapturePage` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const CAPTURE_SERVICE_CAPTURE_PAGE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/dev.getinkling.v1.CaptureService/CapturePage",
@@ -283,6 +375,46 @@ pub const CAPTURE_SERVICE_REPORT_EXTENSION_FAILURES_SPEC: ::connectrpc::Spec = :
 /// example` doc.
 #[allow(clippy::type_complexity)]
 pub trait CaptureService: ::std::marker::Send + ::std::marker::Sync + 'static {
+    /// Handle the RequestPairing RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn request_pairing<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, RequestPairingRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                RequestPairingResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the PollPairing RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn poll_pairing<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, PollPairingRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                PollPairingResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
     /// Handle the CapturePage RPC.
     ///
     /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
@@ -415,6 +547,56 @@ impl<S: CaptureService> CaptureServiceExt for S {
         router: ::connectrpc::Router,
     ) -> ::connectrpc::Router {
         router
+            .route_view(
+                CAPTURE_SERVICE_SERVICE_NAME,
+                "RequestPairing",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::RequestPairingRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                RequestPairingRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.request_pairing(ctx, sreq)
+                                .await?
+                                .encode::<RequestPairingResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CAPTURE_SERVICE_REQUEST_PAIRING_SPEC)
+            .route_view(
+                CAPTURE_SERVICE_SERVICE_NAME,
+                "PollPairing",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::PollPairingRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                PollPairingRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.poll_pairing(ctx, sreq)
+                                .await?
+                                .encode::<PollPairingResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CAPTURE_SERVICE_POLL_PAIRING_SPEC)
             .route_view(
                 CAPTURE_SERVICE_SERVICE_NAME,
                 "CapturePage",
@@ -594,6 +776,18 @@ impl<T: CaptureService> ::connectrpc::Dispatcher for CaptureServiceServer<T> {
     ) -> ::std::option::Option<::connectrpc::dispatcher::codegen::MethodDescriptor> {
         let method = path.strip_prefix("dev.getinkling.v1.CaptureService/")?;
         match method {
+            "RequestPairing" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CAPTURE_SERVICE_REQUEST_PAIRING_SPEC),
+                )
+            }
+            "PollPairing" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CAPTURE_SERVICE_POLL_PAIRING_SPEC),
+                )
+            }
             "CapturePage" => {
                 ::std::option::Option::Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -640,6 +834,42 @@ impl<T: CaptureService> ::connectrpc::Dispatcher for CaptureServiceServer<T> {
         };
         let _ = (&ctx, &request, &format);
         match method {
+            "RequestPairing" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        RequestPairingRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::RequestPairingRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        RequestPairingRequest,
+                    >::from_parts(&req, &body);
+                    svc.request_pairing(ctx, req)
+                        .await?
+                        .encode::<RequestPairingResponse>(format)
+                })
+            }
+            "PollPairing" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        PollPairingRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::PollPairingRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        PollPairingRequest,
+                    >::from_parts(&req, &body);
+                    svc.poll_pairing(ctx, req)
+                        .await?
+                        .encode::<PollPairingResponse>(format)
+                })
+            }
             "CapturePage" => {
                 let svc = ::std::sync::Arc::clone(&self.inner);
                 ::std::boxed::Box::pin(async move {
@@ -804,7 +1034,7 @@ impl<T: CaptureService> ::connectrpc::Dispatcher for CaptureServiceServer<T> {
 /// let config = ClientConfig::new(uri).with_protocol(Protocol::Grpc);
 ///
 /// let client = CaptureServiceClient::new(conn, config);
-/// let response = client.capture_page(request).await?;
+/// let response = client.request_pairing(request).await?;
 /// ```
 ///
 /// # Example (Connect / HTTP/1.1 or ALPN)
@@ -816,7 +1046,7 @@ impl<T: CaptureService> ::connectrpc::Dispatcher for CaptureServiceServer<T> {
 /// let config = ClientConfig::new("http://localhost:8080".parse()?);
 ///
 /// let client = CaptureServiceClient::new(http, config);
-/// let response = client.capture_page(request).await?;
+/// let response = client.request_pairing(request).await?;
 /// ```
 ///
 /// # Working with the response
@@ -826,7 +1056,7 @@ impl<T: CaptureService> ::connectrpc::Dispatcher for CaptureServiceServer<T> {
 /// message, so field access is zero-copy:
 ///
 /// ```rust,ignore
-/// let resp = client.capture_page(request).await?;
+/// let resp = client.request_pairing(request).await?;
 /// let name: &str = resp.view().name;  // borrow into the response buffer
 /// ```
 ///
@@ -834,7 +1064,7 @@ impl<T: CaptureService> ::connectrpc::Dispatcher for CaptureServiceServer<T> {
 /// [`into_owned()`](::connectrpc::client::UnaryResponse::into_owned):
 ///
 /// ```rust,ignore
-/// let owned = client.capture_page(request).await?.into_owned();
+/// let owned = client.request_pairing(request).await?.into_owned();
 /// ```
 ///
 /// [`into_view()`](::connectrpc::client::UnaryResponse::into_view) keeps the
@@ -868,6 +1098,80 @@ where
     /// Get a mutable reference to the client configuration.
     pub fn config_mut(&mut self) -> &mut ::connectrpc::client::ClientConfig {
         &mut self.config
+    }
+    /// Call the RequestPairing RPC. Sends a request to /dev.getinkling.v1.CaptureService/RequestPairing.
+    pub async fn request_pairing(
+        &self,
+        request: RequestPairingRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::RequestPairingResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.request_pairing_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RequestPairing RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn request_pairing_with_options(
+        &self,
+        request: RequestPairingRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::RequestPairingResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CAPTURE_SERVICE_REQUEST_PAIRING_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the PollPairing RPC. Sends a request to /dev.getinkling.v1.CaptureService/PollPairing.
+    pub async fn poll_pairing(
+        &self,
+        request: PollPairingRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::PollPairingResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.poll_pairing_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the PollPairing RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn poll_pairing_with_options(
+        &self,
+        request: PollPairingRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::PollPairingResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CAPTURE_SERVICE_POLL_PAIRING_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
     }
     /// Call the CapturePage RPC. Sends a request to /dev.getinkling.v1.CaptureService/CapturePage.
     pub async fn capture_page(

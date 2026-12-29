@@ -20,6 +20,7 @@ inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
 inkling-fetch = { path = "../inkling-fetch" }
 inkling-jobs = { path = "../inkling-jobs" }
+inkling-protocol = { path = "../inkling-protocol" }
 inkling-server = { path = "../inkling-server" }
 inkling-updater = { path = "../inkling-updater" }
 serde.workspace = true

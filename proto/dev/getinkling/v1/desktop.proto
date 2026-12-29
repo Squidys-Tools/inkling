@@ -94,9 +94,20 @@ message GetDiagnosticsReportResponse {
 
 message GetScreenshotSettingsRequest {}
 
+message ScreenshotFolder {
+  string directory = 1;
+  // "off", "watching", "missing-folder" or "error".
+  string status = 2;
+  optional string message = 3;
+}
+
 message GetScreenshotSettingsResponse {
   bool enabled = 1;
   repeated string directories = 2;
+  repeated ScreenshotFolder folders = 3;
+  // Screenshots imported since inkling started.
+  uint32 imported = 4;
+  optional string message = 5;
 }
 
 message SetScreenshotSettingsRequest {
@@ -107,6 +118,73 @@ message SetScreenshotSettingsRequest {
 message SetScreenshotSettingsResponse {
   bool enabled = 1;
   repeated string directories = 2;
+  repeated ScreenshotFolder folders = 3;
+  uint32 imported = 4;
+  optional string message = 5;
+}
+
+message WatchPairingRequestsRequest {}
+
+message WatchPairingRequestsResponse {
+  // The browser extension waiting to be allowed, if one is.
+  optional string pending_id = 1;
+}
+
+message AnswerPairingRequestRequest {
+  string id = 1;
+  bool allow = 2;
+}
+
+message AnswerPairingRequestResponse {
+  // False when that request is no longer waiting.
+  bool answered = 1;
+}
+
+// Every connected browser has to ask to be allowed again.
+message DisconnectBrowsersRequest {}
+
+message DisconnectBrowsersResponse {}
+
+enum ScreenCaptureStatus {
+  SCREEN_CAPTURE_STATUS_UNSPECIFIED = 0;
+  SCREEN_CAPTURE_STATUS_CAPTURED = 1;
+  SCREEN_CAPTURE_STATUS_CANCELED = 2;
+  // macOS has not given inkling screen recording.
+  SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION = 3;
+  SCREEN_CAPTURE_STATUS_UNAVAILABLE = 4;
+}
+
+// Freezes every display under an overlay and waits for the choice.
+message CaptureScreenRequest {}
+
+message CaptureScreenResponse {
+  ScreenCaptureStatus status = 1;
+  bytes png = 2;
+}
+
+enum ScreenshotChoiceKind {
+  SCREENSHOT_CHOICE_KIND_UNSPECIFIED = 0;
+  SCREENSHOT_CHOICE_KIND_REGION = 1;
+  SCREENSHOT_CHOICE_KIND_SCREEN = 2;
+  SCREENSHOT_CHOICE_KIND_CANCEL = 3;
+}
+
+message ChooseScreenshotRequest {
+  ScreenshotChoiceKind kind = 1;
+  // The overlay the choice was made on; the primary display when unset.
+  optional uint32 overlay = 2;
+  // A region and the overlay's size, both in its CSS pixels.
+  double x = 3;
+  double y = 4;
+  double width = 5;
+  double height = 6;
+  double view_width = 7;
+  double view_height = 8;
+}
+
+message ChooseScreenshotResponse {
+  // False when no capture is waiting.
+  bool accepted = 1;
 }
 
 message ListConnectedAiAppsRequest {}
@@ -148,4 +226,9 @@ service DesktopService {
   rpc ListConnectedAiApps(ListConnectedAiAppsRequest) returns (ListConnectedAiAppsResponse);
   rpc SetAiAppConnection(SetAiAppConnectionRequest) returns (SetAiAppConnectionResponse);
   rpc HandleDeepLink(HandleDeepLinkRequest) returns (HandleDeepLinkResponse);
+  rpc WatchPairingRequests(WatchPairingRequestsRequest) returns (stream WatchPairingRequestsResponse);
+  rpc AnswerPairingRequest(AnswerPairingRequestRequest) returns (AnswerPairingRequestResponse);
+  rpc DisconnectBrowsers(DisconnectBrowsersRequest) returns (DisconnectBrowsersResponse);
+  rpc CaptureScreen(CaptureScreenRequest) returns (CaptureScreenResponse);
+  rpc ChooseScreenshot(ChooseScreenshotRequest) returns (ChooseScreenshotResponse);
 }
