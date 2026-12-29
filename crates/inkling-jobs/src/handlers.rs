@@ -206,32 +206,85 @@ async fn keep_x_post(
     let Some(read) = inkling_ingest::read_x_post(post, &answer.bytes) else {
         return Ok(false);
     };
-    keep_post_words(ctx, item, post, read).await?;
-    keep_post_picture(ctx, item, post).await;
+    let page = read_post_page(ctx, post).await;
+    keep_post_words(ctx, item, post, read, &page).await?;
+    // The card does without a picture that cannot be kept.
+    if item.detail.thumbnail_path.is_none()
+        && let Some(url) = &page.picture
+        && let Err(error) = keep_lead_image(ctx, &item.detail.id, url).await
+    {
+        tracing::debug!(item_id = %item.detail.id, %error, "post picture could not be kept");
+    }
     Ok(true)
 }
 
-/// The post's picture, which its embed has not, so it is read from the post's own page. X
-/// does not always serve that page, and the card does without a picture then.
-async fn keep_post_picture(ctx: &JobContext, item: &ItemRecord, post: &inkling_ingest::XPostLink) {
-    if item.detail.thumbnail_path.is_some() {
-        return;
-    }
+/// What the post's own page shows that its embed does not. X does not always serve that
+/// page, and the post is kept without these then.
+async fn read_post_page(
+    ctx: &JobContext,
+    post: &inkling_ingest::XPostLink,
+) -> inkling_ingest::XPostPage {
     let options = FetchOptions {
         user_agent: inkling_ingest::X_PAGE_USER_AGENT.to_owned(),
         ..ctx.fetch_options.clone()
     };
-    for page in inkling_ingest::x_post_page_urls(post) {
-        let Ok(page) = fetch_url(&page, &options).await else {
+    for url in inkling_ingest::x_post_page_urls(post) {
+        let Ok(page) = fetch_url(&url, &options).await else {
             continue;
         };
-        let html = String::from_utf8_lossy(&page.bytes);
-        if let Some(url) = inkling_ingest::x_post_picture(&html, &post.id) {
-            if let Err(error) = keep_lead_image(ctx, &item.detail.id, &url).await {
-                tracing::debug!(item_id = %item.detail.id, %error, "post picture could not be kept");
-            }
-            return;
+        let read =
+            inkling_ingest::read_x_post_page(&String::from_utf8_lossy(&page.bytes), &post.id);
+        if read != inkling_ingest::XPostPage::default() {
+            return read;
         }
+    }
+    inkling_ingest::XPostPage::default()
+}
+
+/// The post's words with those of the post it quotes and its poll's choices under them, which
+/// is what an opened post shows and search reads.
+fn post_text(words: &str, page: &inkling_ingest::XPostPage) -> String {
+    let mut parts = vec![words.to_owned()];
+    if let Some(quote) = &page.quote {
+        let who = match (&quote.author_name, &quote.author_handle) {
+            (Some(name), Some(handle)) => format!("{name} (@{handle})"),
+            (Some(name), None) => name.clone(),
+            (None, Some(handle)) => format!("@{handle}"),
+            (None, None) => "a post".to_owned(),
+        };
+        parts.push(format!("Quoting {who}:\n{}", quote.text));
+    }
+    if !page.poll.is_empty() {
+        let choices: Vec<String> = page
+            .poll
+            .iter()
+            .map(|choice| format!("- {}", choice.label))
+            .collect();
+        parts.push(format!("Poll:\n{}", choices.join("\n")));
+    }
+    parts.retain(|part| !part.is_empty());
+    parts.join("\n\n")
+}
+
+/// What the card draws of the quoted post and the poll.
+fn add_post_extras(social: &mut Map<String, Value>, page: &inkling_ingest::XPostPage) {
+    if let Some(quote) = &page.quote {
+        social.insert(
+            "quote".to_owned(),
+            serde_json::json!({
+                "authorName": quote.author_name,
+                "authorHandle": quote.author_handle,
+                "text": quote.text,
+            }),
+        );
+    }
+    if !page.poll.is_empty() {
+        let choices: Vec<Value> = page
+            .poll
+            .iter()
+            .map(|choice| serde_json::json!({ "label": choice.label, "votes": choice.votes }))
+            .collect();
+        social.insert("poll".to_owned(), choices.into());
     }
 }
 
@@ -240,6 +293,7 @@ async fn keep_post_words(
     item: &ItemRecord,
     post: &inkling_ingest::XPostLink,
     read: inkling_ingest::XPost,
+    page: &inkling_ingest::XPostPage,
 ) -> Result<(), JobExecError> {
     let title = title_is_empty(item.detail.title.as_deref()).then(|| {
         read.author_name
@@ -262,6 +316,7 @@ async fn keep_post_words(
             social.insert(key.to_owned(), value.into());
         }
     }
+    add_post_extras(&mut social, page);
     metadata.insert("social".to_owned(), social.into());
     if let Some(author) = read.author_name {
         metadata.insert("author".to_owned(), author.into());
@@ -269,12 +324,13 @@ async fn keep_post_words(
     if let Some(published) = read.published_date {
         metadata.insert("publishedDate".to_owned(), published.into());
     }
+    let body = Some(post_text(&read.text, page)).filter(|text| !text.is_empty());
     let words = (!read.text.is_empty()).then_some(read.text);
     ctx.db
         .update_item(UpdateItemInput {
             title,
-            description: words.clone(),
-            body: words,
+            description: words,
+            body,
             metadata_patch: Some(metadata),
             ..no_changes(&item.detail.id)
         })
@@ -661,7 +717,20 @@ mod tests {
             ..Default::default()
         };
 
-        keep_post_words(&ctx, &item, &post, read)
+        let page = inkling_ingest::XPostPage {
+            quote: Some(inkling_ingest::XQuote {
+                author_name: Some("Tomas Rey".to_owned()),
+                author_handle: Some("tomas_rey".to_owned()),
+                text: "Herons at the weir".to_owned(),
+            }),
+            poll: vec![inkling_ingest::XPollChoice {
+                label: "Neap".to_owned(),
+                votes: 3,
+            }],
+            ..Default::default()
+        };
+
+        keep_post_words(&ctx, &item, &post, read, &page)
             .await
             .expect("kept");
 
@@ -671,7 +740,8 @@ mod tests {
             item.detail.metadata["social"]["authorHandle"],
             "mara_okafor"
         );
-        for words in ["tide", "okafor"] {
+        assert_eq!(item.detail.metadata["social"]["poll"][0]["votes"], 3);
+        for words in ["tide", "okafor", "herons", "neap"] {
             let found = db.search_text(words, 10, false).await.expect("search");
             assert_eq!(found.len(), 1, "{words}");
         }

@@ -55,7 +55,14 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
             });
             174.0 + extra
         }
-        ItemKind::Post => 176.0,
+        ItemKind::Post => {
+            let social = card.metadata.social.as_ref();
+            let quote = social.and_then(|s| s.get("quote")).map_or(0.0, |_| 90.0);
+            let choices = social
+                .and_then(|s| s.get("poll")?.as_array())
+                .map_or(0, |choices| choices.len().min(4));
+            176.0 + quote + 30.0 * f32::from(u8::try_from(choices).unwrap_or(4))
+        }
         ItemKind::File => 172.0,
     };
     let banner = if draws_its_picture(kind) || picture_path(card).is_none() {
