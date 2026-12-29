@@ -231,6 +231,9 @@ impl InklingApp {
         self.search_focused = false;
         self.library.selected_ids.clear();
         self.library.focused_card_index = None;
+        if self.route != route {
+            self.pictures.hold(&[]);
+        }
         match &route {
             Route::Item(id) => {
                 self.zoom = StageZoom::new();
@@ -270,6 +273,7 @@ impl InklingApp {
         if self.detail_dirty && matches!(self.route, Route::Item(_)) {
             self.save_active_detail();
         }
+        self.pictures.hold(&[]);
         let back = self.previous_route.clone();
         self.route = back;
         self.reader_mode = false;
@@ -718,6 +722,11 @@ impl InklingApp {
                     open = alone.then(|| card.id.clone());
                 }
                 _ => {}
+            }
+            if let LibraryAnswer::Article { id, pictures, .. } = &answer
+                && matches!(&self.route, Route::Item(open) if open == id)
+            {
+                self.pictures.hold(pictures);
             }
             self.library.take_answer(answer);
             if let Some(id) = open {

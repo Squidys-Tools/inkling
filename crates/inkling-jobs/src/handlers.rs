@@ -70,6 +70,7 @@ pub async fn execute_job(ctx: &JobContext, job: &Job) -> Result<(), JobExecError
     match job.kind.as_str() {
         job_kind::EXTRACT_URL => handle_extract_url(ctx, &job.item_id).await,
         job_kind::PROCESS_IMAGE => handle_process_image(ctx, &job.item_id).await,
+        job_kind::ARTICLE_IMAGES => handle_article_images(ctx, &job.item_id).await,
         job_kind::EXTRACT_PDF => handle_extract_pdf(ctx, &job.item_id).await,
         job_kind::EXTRACT_EPUB => handle_extract_epub(ctx, &job.item_id).await,
         job_kind::OCR_IMAGE | job_kind::OCR_PDF => {
@@ -499,6 +500,10 @@ async fn read_page(
         );
     }
 
+    let pictured = metadata
+        .get("articleHtml")
+        .and_then(Value::as_str)
+        .is_some_and(|html| html.contains("<img"));
     ctx.db
         .update_item(UpdateItemInput {
             title,
@@ -509,6 +514,13 @@ async fn read_page(
             ..no_changes(id)
         })
         .await?;
+    // The reader shows the page's pictures once they are copied, which need not hold up
+    // the card.
+    if pictured {
+        ctx.db
+            .enqueue_job(id, job_kind::ARTICLE_IMAGES, DEFAULT_MAX_ATTEMPTS)
+            .await?;
+    }
 
     // The page's picture is kept, so the card survives the page going away. A book's is
     // its cover.
@@ -582,6 +594,85 @@ async fn keep_picture(ctx: &JobContext, item_id: &str, bytes: Vec<u8>) -> Result
         })
         .await?;
     Ok(())
+}
+
+/// As many of an article's pictures as are kept, how big each may be, and all of them.
+const MAX_ARTICLE_PICTURES: usize = 24;
+const MAX_ARTICLE_PICTURE_BYTES: usize = 5 * 1024 * 1024;
+const MAX_ARTICLE_PICTURES_BYTES: usize = 40 * 1024 * 1024;
+
+/// Copies the pictures of a saved article into its folder, so the reader still shows them
+/// offline or after the page is gone. A picture that cannot be kept is left out.
+async fn handle_article_images(ctx: &JobContext, item_id: &str) -> Result<(), JobExecError> {
+    let item = load_item(&ctx.db, item_id).await?;
+    let Some(html) = ctx.db.get_article_html(item_id).await? else {
+        return Ok(());
+    };
+    let urls = blocking(move || inkling_ingest::article_image_urls(&html)).await?;
+    let mut kept = item
+        .detail
+        .metadata
+        .get("localImages")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let held = kept.len();
+    let mut room = MAX_ARTICLE_PICTURES_BYTES;
+    for (at, url) in urls.iter().take(MAX_ARTICLE_PICTURES).enumerate() {
+        if kept.contains_key(url) {
+            continue;
+        }
+        let copy = async {
+            let bytes = fetch_picture(ctx, url).await?;
+            if bytes.len() > MAX_ARTICLE_PICTURE_BYTES.min(room) {
+                return Ok(None);
+            }
+            let (bytes, ending) = blocking(move || {
+                let ending = picture_ending(&bytes);
+                (bytes, ending)
+            })
+            .await?;
+            let Some(ending) = ending else {
+                return Ok(None);
+            };
+            let name = format!("article-{at}.{ending}");
+            let path = files::write_asset(&ctx.paths, item_id, &name, &bytes).await?;
+            Ok::<_, JobExecError>(Some((path, bytes.len())))
+        };
+        match copy.await {
+            Ok(Some((path, size))) => {
+                room -= size;
+                kept.insert(url.clone(), path.into());
+            }
+            Ok(None) => {}
+            Err(error) => tracing::debug!(item_id, %error, "page picture could not be kept"),
+        }
+    }
+    if kept.len() > held {
+        let mut metadata = Map::new();
+        metadata.insert("localImages".to_owned(), kept.into());
+        ctx.db
+            .update_item(UpdateItemInput {
+                metadata_patch: Some(metadata),
+                ..no_changes(item_id)
+            })
+            .await?;
+    }
+    Ok(())
+}
+
+/// The file ending for a picture the reader can draw. `None` for anything else, and for the
+/// dots a page counts its readers with.
+fn picture_ending(bytes: &[u8]) -> Option<&'static str> {
+    let ending = match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Png => "png",
+        image::ImageFormat::Jpeg => "jpg",
+        image::ImageFormat::Gif => "gif",
+        image::ImageFormat::WebP => "webp",
+        _ => return None,
+    };
+    let picture = inkling_media::decode_image_checked(bytes).ok()?;
+    (picture.width() > 2 && picture.height() > 2).then_some(ending)
 }
 
 async fn handle_process_image(ctx: &JobContext, item_id: &str) -> Result<(), JobExecError> {
@@ -904,6 +995,54 @@ mod tests {
         let again = load_item(&db, id).await.expect("item");
         assert_eq!(again.detail.metadata["social"]["media"], social["media"]);
         assert_eq!(again.detail.metadata["social"]["quote"], social["quote"]);
+    }
+
+    #[tokio::test]
+    async fn an_articles_pictures_are_copied_for_the_reader() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open(paths.database()).await.expect("database"));
+        let ctx = JobContext {
+            db: Arc::clone(&db),
+            paths: Arc::clone(&paths),
+            embedder: Arc::new(inkling_ai::HashingEmbedder::default()),
+            ocr: Arc::new(NoWords),
+            fetch_options: FetchOptions {
+                allow_private_ips: true,
+                ..FetchOptions::default()
+            },
+        };
+        let server = serve_picture().await;
+        let saved = db
+            .capture_url(CaptureUrlInput {
+                source_url: "https://example.com/tides".to_owned(),
+                capture_source: None,
+                title: None,
+            })
+            .await
+            .expect("capture");
+        let id = saved.detail.id;
+        let mut metadata = Map::new();
+        let html =
+            format!(r#"<p>Weir</p><img src="{server}/a.png"><img src="{server}/missing.png">"#);
+        metadata.insert("articleHtml".to_owned(), html.into());
+        db.update_item(UpdateItemInput {
+            metadata_patch: Some(metadata),
+            ..no_changes(&id)
+        })
+        .await
+        .expect("page");
+
+        handle_article_images(&ctx, &id).await.expect("kept");
+
+        let item = load_item(&db, &id).await.expect("item");
+        let path = format!("assets/items/{id}/article-0.png");
+        assert_eq!(
+            item.detail.metadata["localImages"],
+            serde_json::json!({ format!("{server}/a.png"): path })
+        );
+        assert!(paths.root().join(&path).is_file());
     }
 
     /// Answers every request with a small picture, but for `missing.png`.

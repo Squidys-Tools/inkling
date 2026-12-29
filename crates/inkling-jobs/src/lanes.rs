@@ -6,20 +6,25 @@ use inkling_protocol::job_kind;
 pub enum JobLane {
     /// Page fetches, thumbnails, color analysis (keeps capture feeling instant).
     Fast,
-    /// PDF and EPUB text extraction.
+    /// PDF and EPUB text extraction, and copying an article's pictures.
     Heavy,
     /// Text recognition, which may first wait for its model.
     Ocr,
 }
 
 /// Job kinds taken by the heavy lane.
-pub const HEAVY_KINDS: &[&str] = &[job_kind::EXTRACT_PDF, job_kind::EXTRACT_EPUB];
+pub const HEAVY_KINDS: &[&str] = &[
+    job_kind::EXTRACT_PDF,
+    job_kind::EXTRACT_EPUB,
+    job_kind::ARTICLE_IMAGES,
+];
 /// Job kinds taken by the OCR lane.
 pub const OCR_KINDS: &[&str] = &[job_kind::OCR_IMAGE, job_kind::OCR_PDF];
 /// Every kind the fast lane leaves to another.
 pub const SLOW_KINDS: &[&str] = &[
     job_kind::EXTRACT_PDF,
     job_kind::EXTRACT_EPUB,
+    job_kind::ARTICLE_IMAGES,
     job_kind::OCR_IMAGE,
     job_kind::OCR_PDF,
 ];

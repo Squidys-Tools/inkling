@@ -1,5 +1,6 @@
 //! Live desktop persistence sink bridging Rune UI mutations to SQLite, search, files, and updates.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -303,7 +304,14 @@ impl PersistenceSink for LiveDesktopSink {
         self.handle.spawn(async move {
             written.await;
             match formatted_article(&db, &id).await {
-                Ok(markdown) => deliver(&answers, LibraryAnswer::Article { id, markdown }),
+                Ok((markdown, pictures)) => deliver(
+                    &answers,
+                    LibraryAnswer::Article {
+                        id,
+                        markdown,
+                        pictures,
+                    },
+                ),
                 // The reader keeps the plain words.
                 Err(error) => tracing::warn!(%error, "the article's shape could not be read"),
             }
@@ -574,16 +582,43 @@ impl PersistenceSink for LiveDesktopSink {
     }
 }
 
-/// The saved page of `id` as Markdown, while its words are still the ones saved with it.
-async fn formatted_article(db: &LibraryDb, id: &str) -> Result<Option<String>, DbError> {
+/// The saved page of `id` as Markdown, while its words are still the ones saved with it,
+/// and the files of the pictures it shows.
+async fn formatted_article(
+    db: &LibraryDb,
+    id: &str,
+) -> Result<(Option<String>, Vec<String>), DbError> {
     let Some(html) = db.get_article_html(id).await? else {
-        return Ok(None);
+        return Ok((None, Vec::new()));
     };
     let Some(record) = db.get_item(id).await? else {
-        return Ok(None);
+        return Ok((None, Vec::new()));
     };
     let body = record.detail.body;
+    // Metadata can come from an import, so only files in the item's own folder are opened.
+    let folder = format!("assets/items/{id}/");
+    let kept: HashMap<String, String> = record
+        .detail
+        .metadata
+        .get("localImages")
+        .and_then(serde_json::Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(url, path)| {
+            let path = path.as_str()?;
+            let name = path.strip_prefix(&folder)?;
+            (!name.contains(['/', '\\']) && name != "..").then(|| (url.clone(), path.to_owned()))
+        })
+        .collect();
     // Reading a long page takes a moment, which other work need not wait out.
-    let read = tokio::task::spawn_blocking(move || inkling_ingest::formatted_article(&html, &body));
+    let read = tokio::task::spawn_blocking(move || {
+        let markdown = inkling_ingest::formatted_article(&html, &body, &kept);
+        let shown = markdown.as_deref().map_or_else(Vec::new, |markdown| {
+            let mut shown: Vec<String> = kept.into_values().collect();
+            shown.retain(|path| markdown.contains(path.as_str()));
+            shown
+        });
+        (markdown, shown)
+    });
     Ok(read.await.unwrap_or_default())
 }

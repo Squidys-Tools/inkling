@@ -7,9 +7,10 @@ use inkling_app_state::{
 };
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_label};
-use rune::{Color, El, Player, PlayerState, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Player, PlayerState, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, ControlSize, Kit, Markdown, Slider, Stage, TextArea, TextInput,
+    Button, ButtonVariant, ControlSize, Kit, Markdown, MissingImage, Slider, Stage, TextArea,
+    TextInput,
 };
 
 /// Renders the Item Detail stage, Editorial Reader, or Focus Note Editor.
@@ -225,8 +226,12 @@ fn detail_reader_view(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
                 .color(t.muted),
         );
     }
+    let held = s.pictures.held();
     let words = Markdown::new(md)
         .selectable(true)
+        .images(move |path| held.get(path).cloned())
+        .missing_image(MissingImage::Hidden)
+        .image_frame(|picture, _| picture.cursor(Cursor::Default))
         .on_link_tx(|app: &mut InklingApp, url, tx| {
             if url.starts_with("http://") || url.starts_with("https://") {
                 open_link(app, tx, url);

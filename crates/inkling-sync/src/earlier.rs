@@ -238,6 +238,7 @@ fn space(row: &QueryResult) -> ExportedSpace {
 fn current_job(stored: &str) -> Option<&'static str> {
     match stored {
         "enrich_url" => Some(job_kind::EXTRACT_URL),
+        "article_images" => Some(job_kind::ARTICLE_IMAGES),
         "image_thumbnail" => Some(job_kind::PROCESS_IMAGE),
         "ocr_image" => Some(job_kind::OCR_IMAGE),
         "pdf_thumbnail" | "ocr_pdf_page" => Some(job_kind::EXTRACT_PDF),
