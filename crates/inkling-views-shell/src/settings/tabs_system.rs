@@ -57,9 +57,25 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
         .child(setting_toggle_row(
             "setting-mcp-enabled",
             "Enable local MCP endpoint",
-            "Allow local AI assistants to search and read your library over loopback HTTP.",
+            "Expose the loopback Model Context Protocol endpoint for local AI clients.",
             s.settings.mcp_enabled,
             |app| app.settings.mcp_enabled = !app.settings.mcp_enabled,
+            k,
+        ))
+        .child(setting_toggle_row(
+            "setting-agent-read",
+            "Allow AI agents to read library",
+            "Let connected MCP clients search, list Piles and Trails, and read saved items.",
+            s.settings.agent_read_enabled,
+            InklingApp::toggle_agent_read,
+            k,
+        ))
+        .child(setting_toggle_row(
+            "setting-agent-save",
+            "Allow AI agents to save items",
+            "Let connected MCP clients capture new notes, quotes, and web links.",
+            s.settings.agent_save_enabled,
+            InklingApp::toggle_agent_save,
             k,
         ))
         .child(

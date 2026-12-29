@@ -1,9 +1,9 @@
 //! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
 
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
-use inkling_app_state::{CaptureTab, InklingApp, Route};
+use inkling_app_state::{CaptureTab, InklingApp, Route, kind_name};
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
-use inkling_protocol::SpaceColor;
+use inkling_protocol::{SpaceColor, SpaceKind};
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, space_dot};
 use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
@@ -160,6 +160,55 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
         page = page.child(space_header_bar(s, space, k));
     }
 
+    if matches!(s.route, Route::Everything) && !s.samples_banner_dismissed {
+        let sample_count = s.sample_item_count();
+        if sample_count > 0 {
+            page = page.child(
+                row()
+                    .key("samples-banner")
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap(12.0)
+                    .px(16.0)
+                    .py(10.0)
+                    .radius(12.0)
+                    .fill(t.surface)
+                    .border(1.0, t.border)
+                    .child(
+                        text(format!(
+                            "Showing {sample_count} starter sample item(s) to explore Inkling."
+                        ))
+                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
+                        .color(t.ink_soft),
+                    )
+                    .child(
+                        row()
+                            .items_center()
+                            .gap(8.0)
+                            .child(
+                                Button::new("Remove samples")
+                                    .variant(ButtonVariant::Neutral)
+                                    .control_size(ControlSize::Regular)
+                                    .on_press(InklingApp::remove_sample_items)
+                                    .build(k)
+                                    .key("samples-remove-btn"),
+                            )
+                            .child(
+                                Button::new("Dismiss")
+                                    .variant(ButtonVariant::Ghost)
+                                    .control_size(ControlSize::Regular)
+                                    .on_press(|app: &mut InklingApp| {
+                                        app.samples_banner_dismissed = true;
+                                    })
+                                    .build(k)
+                                    .key("samples-dismiss-btn"),
+                            ),
+                    ),
+            );
+        }
+    }
+
     if is_trash {
         page = page.child(
             row()
@@ -178,12 +227,25 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
                         .color(t.ink_soft),
                 )
                 .child(
-                    Button::new("Empty Trash")
-                        .variant(ButtonVariant::Danger)
-                        .control_size(ControlSize::Small)
-                        .on_press(|app: &mut InklingApp| app.empty_trash())
-                        .build(k)
-                        .key("trash-empty-btn"),
+                    row()
+                        .items_center()
+                        .gap(8.0)
+                        .child(
+                            Button::new("Restore all")
+                                .variant(ButtonVariant::Neutral)
+                                .control_size(ControlSize::Regular)
+                                .on_press(InklingApp::restore_all_trash)
+                                .build(k)
+                                .key("trash-restore-all-btn"),
+                        )
+                        .child(
+                            Button::new("Empty Trash")
+                                .variant(ButtonVariant::Danger)
+                                .control_size(ControlSize::Regular)
+                                .on_press(|app: &mut InklingApp| app.empty_trash())
+                                .build(k)
+                                .key("trash-empty-btn"),
+                        ),
                 ),
         );
     }
@@ -199,6 +261,7 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
 
 fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
+    let kind = kind_name(space.kind);
     let sid_delete = space.id.clone();
     // Each swatch keeps a 24×24 hit target; only the active one draws a ring.
     let mut swatches = row().items_center().gap(2.0);
@@ -214,7 +277,7 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
             row()
                 .key(format!("space-bar-color-{color:?}"))
                 .role("radio")
-                .label(format!("Set Space color {}", color.as_str()))
+                .label(format!("Set {kind} color {}", color.as_str()))
                 .checked(active)
                 .focusable(true)
                 .size(24.0, 24.0)
@@ -232,8 +295,8 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
         .child(space_dot(space.color, 10.0, k))
         .child(
             TextInput::new(&s.space_rename)
-                .label("Space name")
-                .placeholder("Space name…")
+                .label(format!("{kind} name"))
+                .placeholder(format!("{kind} name…"))
                 .width(Some(240.0))
                 .on_edit(|app: &mut InklingApp| &mut app.space_rename)
                 .build(k)
@@ -254,7 +317,7 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
         .child(swatches)
         .child(el().w(1.0).h(16.0).fill(t.border))
         .child(
-            Button::new("Delete Space")
+            Button::new(format!("Delete {kind}"))
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Regular)
                 .on_press(move |app: &mut InklingApp| app.delete_space(&sid_delete))
@@ -262,20 +325,52 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
                 .key("space-delete-btn"),
         );
 
-    col()
-        .key("space-header-bar")
+    let mut bar = col().key("space-header-bar").w_full().gap(12.0).child(
+        row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap(16.0)
+            .child(identity)
+            .child(controls),
+    );
+
+    if space.kind == SpaceKind::Smart {
+        bar = bar.child(smart_space_query_row(s, k));
+    }
+
+    bar.child(hairline(k))
+}
+
+fn smart_space_query_row(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    row()
+        .key("space-smart-query-row")
         .w_full()
-        .gap(12.0)
+        .items_center()
+        .gap(10.0)
         .child(
-            row()
-                .w_full()
-                .items_center()
-                .justify_between()
-                .gap(16.0)
-                .child(identity)
-                .child(controls),
+            text("Smart filter")
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
+                .color(t.muted),
         )
-        .child(hairline(k))
+        .child(
+            TextInput::new(&s.space_smart_query)
+                .label("Trail filter query")
+                .placeholder("Match text across title, description, or source…")
+                .width(Some(320.0))
+                .on_edit(|app: &mut InklingApp| &mut app.space_smart_query)
+                .build(k)
+                .key("space-query-input"),
+        )
+        .child(
+            Button::new("Apply filter")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(InklingApp::update_active_smart_space_query)
+                .build(k)
+                .key("space-query-save-btn"),
+        )
 }
 
 fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {

@@ -6,7 +6,7 @@ use rune::{El, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextInput};
 
 use inkling_app_state::platform::format_shortcut;
-use inkling_app_state::{CaptureTab, InklingApp, KindFilter, Route};
+use inkling_app_state::{CaptureTab, InklingApp, KindFilter, Route, matching_commands};
 
 /// Renders the top command/search header bar inside the main framed pane.
 #[must_use]
@@ -121,9 +121,79 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
         .child(search_field)
         .child(controls);
 
+    let command_mode = s.search.text.trim_start().starts_with('>');
+    let command_panel = if command_mode {
+        let cmds = matching_commands(&s.search.text);
+        let mut list = col()
+            .key("command-palette-list")
+            .w_full()
+            .px(24.0)
+            .py(10.0)
+            .gap(4.0)
+            .fill(t.sunken)
+            .border_sides([1.0, 0.0, 0.0, 0.0], t.border);
+        if cmds.is_empty() {
+            list = list.child(
+                text("No matching commands. Try “theme”, “note”, “pile”, or “backup”.")
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                    .color(t.muted),
+            );
+        } else {
+            for cmd in cmds {
+                let cmd_id = cmd.id;
+                let mut entry = row()
+                    .key(format!("command-item-{cmd_id:?}"))
+                    .role("button")
+                    .label(cmd.label)
+                    .focusable(true)
+                    .w_full()
+                    .min_h(32.0)
+                    .items_center()
+                    .justify_between()
+                    .gap(12.0)
+                    .px(12.0)
+                    .py(6.0)
+                    .radius(8.0)
+                    .fill(t.surface)
+                    .border(1.0, t.border)
+                    .on_press(move |app: &mut InklingApp| app.execute_command(cmd_id))
+                    .child(
+                        row()
+                            .items_center()
+                            .gap(10.0)
+                            .child(
+                                text(cmd.category)
+                                    .font(inkling_rune_kit::sized(k.ty.mono, 10.0))
+                                    .color(t.faint),
+                            )
+                            .child(
+                                text(cmd.label)
+                                    .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.5))
+                                    .color(t.ink_strong),
+                            ),
+                    );
+                if let Some(shortcut) = cmd.shortcut {
+                    entry = entry.child(kbd_pill(format_shortcut(s.platform, shortcut), k));
+                }
+                list = list.child(entry);
+            }
+        }
+        Some(list)
+    } else {
+        None
+    };
+
     let show_filters = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
     if !show_filters {
-        return top_row;
+        return if let Some(panel) = command_panel {
+            col()
+                .w_full()
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
+                .child(top_row)
+                .child(panel)
+        } else {
+            top_row
+        };
     }
 
     // Underline tabs sit flush on the topbar's bottom hairline. Tab padding (10pt) is
@@ -172,11 +242,15 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
         );
     }
 
-    col()
+    let mut header = col()
         .w_full()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
         .child(top_row)
-        .child(tabs)
+        .child(tabs);
+    if let Some(panel) = command_panel {
+        header = header.child(panel);
+    }
+    header
 }
 
 fn item_count_label(n: usize) -> String {
@@ -193,7 +267,7 @@ fn scope_title(s: &InklingApp) -> String {
         Route::Space(id) => s
             .library
             .space_by_id(id)
-            .map_or_else(|| "Space".to_owned(), |sp| sp.name.clone()),
+            .map_or_else(|| "Pile".to_owned(), |sp| sp.name.clone()),
         Route::Shuffle => "Shuffle".to_owned(),
         Route::Trash => "Trash".to_owned(),
         Route::Item(_) => "Item".to_owned(),

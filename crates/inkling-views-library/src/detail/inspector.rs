@@ -30,12 +30,10 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
             .gap(10.0)
             .child(section_eyebrow("Inspector", k))
             .child(
-                text(
-                    "Select a card or open an item to view its metadata, margin note, and Spaces.",
-                )
-                .font(inkling_rune_kit::sized(k.ty.small, 12.5))
-                .color(t.muted)
-                .wrap(),
+                text("Select a card or open an item to view its metadata, margin note, and Piles.")
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                    .color(t.muted)
+                    .wrap(),
             );
     };
 
@@ -181,11 +179,66 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
         );
     }
 
-    panel.child(hairline(k)).child(
+    let mut panel = panel.child(hairline(k)).child(
         col()
             .w_full()
             .gap(8.0)
-            .child(section_eyebrow("Spaces", k))
+            .child(section_eyebrow("Piles", k))
             .child(spaces_box),
-    )
+    );
+
+    let related = s.similar_cards(&card.id, 4);
+    if !related.is_empty() {
+        let mut related_list = col().key("inspector-similar-list").w_full().gap(4.0);
+        for rel in related {
+            let rel_id = rel.id.clone();
+            let rel_title = rel
+                .title
+                .clone()
+                .unwrap_or_else(|| "Untitled item".to_owned());
+            let rel_kind = ItemKind::parse_or_default(&rel.kind).as_str().to_owned();
+            let short_title = if rel_title.chars().count() > 38 {
+                let mut truncated: String = rel_title.chars().take(37).collect();
+                truncated.push('…');
+                truncated
+            } else {
+                rel_title
+            };
+            related_list = related_list.child(
+                col()
+                    .key(format!("inspector-similar-{rel_id}"))
+                    .role("button")
+                    .focusable(true)
+                    .w_full()
+                    .min_h(36.0)
+                    .gap(2.0)
+                    .px(10.0)
+                    .py(7.0)
+                    .radius(8.0)
+                    .fill(t.sunken)
+                    .border(1.0, t.border)
+                    .on_press(move |app: &mut InklingApp| app.open_item(rel_id.clone()))
+                    .child(
+                        text(short_title)
+                            .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                            .color(t.ink_strong)
+                            .wrap(),
+                    )
+                    .child(
+                        text(rel_kind)
+                            .font(inkling_rune_kit::sized(k.ty.mono, 10.0))
+                            .color(t.faint),
+                    ),
+            );
+        }
+        panel = panel.child(hairline(k)).child(
+            col()
+                .w_full()
+                .gap(8.0)
+                .child(section_eyebrow("Related", k))
+                .child(related_list),
+        );
+    }
+
+    panel
 }

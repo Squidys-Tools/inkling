@@ -35,7 +35,7 @@ const links: Record<Group, Entry[]> = {
       image: "app/reader",
     },
     {
-      name: "Spaces",
+      name: "Piles & Trails",
       href: "/#spaces",
       detail: "Collections that can fill themselves.",
       image: "app/kyotospace",

@@ -162,6 +162,8 @@ pub(super) fn setting_toggle_row(
         .child(
             Switch::new(value)
                 .label(title)
+                .hide_label()
+                .track_on_color(t.accent)
                 .on_toggle(on_toggle)
                 .build(k)
                 .key(key),
