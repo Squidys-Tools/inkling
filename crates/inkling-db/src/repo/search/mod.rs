@@ -156,7 +156,7 @@ impl LibraryDb {
              FROM items_fts f
              JOIN items i ON i.rowid = f.rowid
              WHERE items_fts MATCH ?1 AND i.archived = 0
-             ORDER BY bm25(items_fts, 10.0, 4.0, 2.0, 6.0, 3.0, 2.0), i.updated_at DESC
+             ORDER BY bm25(items_fts, 10.0, 4.0, 2.0, 6.0, 3.0, 2.0, 3.0), i.updated_at DESC
              LIMIT ?2",
             [fts_expr.into(), i64::from(cap).into()],
         );

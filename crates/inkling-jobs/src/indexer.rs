@@ -5,7 +5,7 @@
 
 use crate::handlers::JobContext;
 use inkling_ai::AiError;
-use inkling_protocol::{ItemRecord, SimilarityBy};
+use inkling_protocol::{ImportedFrom, ItemRecord, SimilarityBy};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -165,11 +165,22 @@ fn embedding_input(item: &ItemRecord) -> Option<String> {
     } else {
         &detail.body
     };
+    // A link's tags, folder and note from the app it was imported from.
+    let imported: ImportedFrom = detail
+        .metadata
+        .get(ImportedFrom::KEY)
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default();
+    let tags = imported.tags.join(", ");
+    let folder = imported.folder.join(" / ");
     let parts: Vec<&str> = [
         detail.title.as_deref().unwrap_or_default(),
         &detail.note,
         body,
         &detail.ocr_text,
+        &tags,
+        &folder,
+        imported.note.as_deref().unwrap_or_default(),
     ]
     .into_iter()
     .map(str::trim)
