@@ -1,5 +1,13 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 type JsonObject = Record<string, unknown>;
@@ -40,7 +48,8 @@ function parseStep(value: unknown, index: number): BatchStep {
 function parseBatch(file: string): Batch {
   const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
   if (!isRecord(parsed)) throw new Error(`${file} must contain a JSON object`);
-  if (!Array.isArray(parsed.steps) || parsed.steps.length === 0) throw new Error(`${file} needs a non-empty steps array`);
+  if (!Array.isArray(parsed.steps) || parsed.steps.length === 0)
+    throw new Error(`${file} needs a non-empty steps array`);
   const batch: Batch = { steps: parsed.steps.map(parseStep) };
   if (typeof parsed.name === "string") batch.name = parsed.name;
   if (isRecord(parsed.session)) batch.session = parsed.session;
@@ -75,7 +84,9 @@ function qaToolchain() {
   if (process.env.INKLING_QA_TOOLCHAIN) {
     const override = process.env.INKLING_QA_TOOLCHAIN.replace(/^\+/u, "");
     if (process.platform === "win32" && override.includes("msvc")) {
-      throw new Error("INKLING_QA_TOOLCHAIN must not select MSVC on this machine; use an x86_64-pc-windows-gnu toolchain");
+      throw new Error(
+        "INKLING_QA_TOOLCHAIN must not select MSVC on this machine; use an x86_64-pc-windows-gnu toolchain",
+      );
     }
     return override;
   }
@@ -85,14 +96,13 @@ function qaToolchain() {
     windowsHide: true,
   });
   if (listed.status === 0) {
-    for (const candidate of [
-      "1.101.0-x86_64-pc-windows-gnu",
-      "stable-x86_64-pc-windows-gnu",
-    ]) {
+    for (const candidate of ["1.101.0-x86_64-pc-windows-gnu", "stable-x86_64-pc-windows-gnu"]) {
       if (listed.stdout.includes(candidate)) return candidate;
     }
   }
-  throw new Error("no x86_64-pc-windows-gnu Rust toolchain is installed; install or select one without using MSVC");
+  throw new Error(
+    "no x86_64-pc-windows-gnu Rust toolchain is installed; install or select one without using MSVC",
+  );
 }
 
 // Converts the chosen rustup toolchain into Cargo command-line form.
@@ -114,7 +124,8 @@ function onnxRuntimeEnv(env: NodeJS.ProcessEnv) {
     "onnxruntime-win-x64-1.31.0",
     "lib",
   );
-  const onnxLib = configured ?? (existsSync(path.join(local, "onnxruntime.dll")) ? local : undefined);
+  const onnxLib =
+    configured ?? (existsSync(path.join(local, "onnxruntime.dll")) ? local : undefined);
   if (!onnxLib) return env;
   return {
     ...env,
@@ -131,14 +142,7 @@ function runCargoBuild() {
     qaToolchain() === "stable-x86_64-pc-windows-gnu" && !extra.includes("--ignore-rust-version")
       ? ["--ignore-rust-version"]
       : [];
-  const args = [
-    ...cargoPrefix(),
-    "build",
-    ...extra,
-    ...ignoreRustVersion,
-    "-p",
-    "inkling-qa",
-  ];
+  const args = [...cargoPrefix(), "build", ...extra, ...ignoreRustVersion, "-p", "inkling-qa"];
   return new Promise<void>((resolve, reject) => {
     const child = spawn("cargo", args, {
       cwd: root,
@@ -154,14 +158,21 @@ function runCargoBuild() {
     child.on("error", reject);
     child.on("exit", (code, signal) => {
       if (code === 0) resolve();
-      else reject(new Error(`cargo build -p inkling-qa exited (${code ?? signal ?? "unknown"}): ${stderr}`));
+      else
+        reject(
+          new Error(`cargo build -p inkling-qa exited (${code ?? signal ?? "unknown"}): ${stderr}`),
+        );
     });
   });
 }
 
 // Replaces an oversized GNU debug binary with a stripped copy Windows can load.
 function stripLargeWindowsBinary(file: string) {
-  if (process.platform !== "win32" || !existsSync(file) || statSync(file).size < 512 * 1024 * 1024) {
+  if (
+    process.platform !== "win32" ||
+    !existsSync(file) ||
+    statSync(file).size < 512 * 1024 * 1024
+  ) {
     return;
   }
   const stripped = `${file}.verify-stripped`;
@@ -403,7 +414,9 @@ async function main() {
     return;
   }
   if (command === "doctor") {
-    const evidenceDir = path.resolve(args[0] ?? path.join(root, ".artifacts", "verify-inkling", "doctor"));
+    const evidenceDir = path.resolve(
+      args[0] ?? path.join(root, ".artifacts", "verify-inkling", "doctor"),
+    );
     mkdirSync(evidenceDir, { recursive: true });
     const png = path.join(evidenceDir, "doctor.png");
     const out = path.join(evidenceDir, "doctor-results.json");
