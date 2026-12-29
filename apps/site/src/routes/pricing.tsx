@@ -20,7 +20,7 @@ export const Route = createFileRoute("/pricing")({
     seo({
       title: "Pricing · inkling",
       description:
-        "The inkling desktop app is free and open source. Inkling Cloud adds sync, web access and shared Spaces for $4 a month or $39 a year. Invite-only beta, nothing charged yet.",
+        "The inkling desktop app is free and open source. Inkling Cloud adds sync, web access and shared Piles and Trails for $4 a month or $39 a year. Invite-only beta, nothing charged yet.",
       path: "/pricing",
     }),
   component: Pricing,
@@ -51,7 +51,7 @@ const compare: { group: string; rows: [string, Cell, Cell, Cell][] }[] = [
     rows: [
       ["Desktop app for Windows, macOS and Linux", true, true, true],
       ["Unlimited local library", true, true, true],
-      ["Offline search, OCR and Smart Spaces", true, true, true],
+      ["Offline search, OCR and Trails", true, true, true],
       ["Browser extension and local MCP server", true, true, true],
       ["Open source, MIT licensed", true, true, true],
     ],
@@ -68,8 +68,8 @@ const compare: { group: string; rows: [string, Cell, Cell, Cell][] }[] = [
   {
     group: "Sharing",
     rows: [
-      ["Read-only shared Spaces", false, true, "Planned"],
-      ["Spaces you edit together", false, false, "Planned"],
+      ["Read-only shared Piles and Trails", false, true, "Planned"],
+      ["Piles you edit together", false, false, "Planned"],
       ["Roles and single sign-on", false, false, "Planned"],
     ],
   },
@@ -529,7 +529,7 @@ function Pricing() {
                   items={[
                     "Windows, macOS and Linux",
                     "Unlimited local library",
-                    "Offline search, OCR and Smart Spaces",
+                    "Offline search, OCR and Trails",
                     "Browser extension and local MCP server",
                   ]}
                 />
@@ -594,7 +594,7 @@ function Pricing() {
                     "Sync across your computers",
                     "Your library at app.getinkling.dev",
                     "Managed or Zero-Knowledge E2EE",
-                    "Read-only shared Spaces, keyed in the link",
+                    "Read-only shared Piles and Trails, keyed in the link",
                     "Americas region, with Europe and Asia-Pacific to come",
                   ]}
                 />
@@ -627,7 +627,7 @@ function Pricing() {
               list={
                 <Items
                   items={[
-                    "Spaces you share and edit together",
+                    "Piles you share and edit together",
                     "Roles and permissions",
                     "Single sign-on (SSO)",
                   ]}

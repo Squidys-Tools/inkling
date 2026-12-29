@@ -6,7 +6,7 @@ use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor};
 use rune::TextEdit;
 use uuid::Uuid;
 
-use super::{InklingApp, Route, ToastNotice, now_epoch_ms};
+use super::{InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
 
 impl InklingApp {
     /// Moves all selected cards to Trash (or restores them when in Trash).
@@ -245,9 +245,13 @@ impl InklingApp {
             return;
         };
         let id = id.clone();
+        let kind = self
+            .library
+            .space_by_id(&id)
+            .map_or("Pile", |space| kind_name(space.kind));
         let trimmed = self.space_rename.text.trim().to_owned();
         if trimmed.is_empty() {
-            self.toast = Some(ToastNotice::error("Space name cannot be empty."));
+            self.toast = Some(ToastNotice::error(format!("{kind} name cannot be empty.")));
             return;
         }
         if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
@@ -257,7 +261,7 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.update_space(&id, Some(trimmed.clone()), None);
         }
-        self.toast = Some(ToastNotice::info(format!("Renamed Space to “{trimmed}”.")));
+        self.toast = Some(ToastNotice::info(format!("Renamed {kind} to “{trimmed}”.")));
     }
 
     /// Updates the filter query on the currently active Smart Space and persists to SQLite.
@@ -276,7 +280,7 @@ impl InklingApp {
         if let (Some(sink), Some(query)) = (&self.persistence, updated_query) {
             sink.update_space_query(&id, &query);
         }
-        self.toast = Some(ToastNotice::info("Updated Smart Space filter."));
+        self.toast = Some(ToastNotice::info("Updated Trail filter."));
     }
 
     /// Updates a Space's color and persists to SQLite.
@@ -302,6 +306,7 @@ impl InklingApp {
             .remove(space_id)
             .unwrap_or_default();
         let removed_name = removed.name.clone();
+        let kind = kind_name(removed.kind);
         self.last_deleted_space = Some((removed, members));
         if let Some(ref sink) = self.persistence {
             sink.delete_space(space_id);
@@ -310,7 +315,7 @@ impl InklingApp {
             self.navigate(Route::Everything);
         }
         self.toast = Some(ToastNotice::with_undo_space(format!(
-            "Deleted Space “{removed_name}”."
+            "Deleted {kind} “{removed_name}”."
         )));
     }
 
@@ -321,6 +326,7 @@ impl InklingApp {
         };
         let space_id = space.id.clone();
         let space_name = space.name.clone();
+        let kind = kind_name(space.kind);
         if let Some(ref sink) = self.persistence {
             sink.create_space(&space);
             for item_id in &members {
@@ -333,7 +339,9 @@ impl InklingApp {
             self.library.space_members.insert(space_id.clone(), members);
         }
         self.navigate(Route::Space(space_id));
-        self.toast = Some(ToastNotice::info(format!("Restored Space “{space_name}”.")));
+        self.toast = Some(ToastNotice::info(format!(
+            "Restored {kind} “{space_name}”."
+        )));
     }
 
     /// Swaps the sidebar order of two Spaces and persists to SQLite.

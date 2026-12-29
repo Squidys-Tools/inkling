@@ -75,7 +75,7 @@ const PLATES: PlateData[] = [
     h: 1400,
     title: "Saving takes a second.",
     text: "Paste a link, drop a file or take a screenshot. The card shows up at once.",
-    alt: "Adding something new to a Space",
+    alt: "Adding something new to a Pile",
   },
 ];
 

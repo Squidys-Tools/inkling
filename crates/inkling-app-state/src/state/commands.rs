@@ -73,8 +73,8 @@ pub const ALL_COMMANDS: &[CommandEntry] = &[
     },
     CommandEntry {
         id: CommandId::NewSpace,
-        label: "Create new Space",
-        category: "Spaces",
+        label: "Create new Pile or Trail",
+        category: "Piles",
         shortcut: None,
     },
     CommandEntry {

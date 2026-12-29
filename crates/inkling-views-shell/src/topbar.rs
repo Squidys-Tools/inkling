@@ -134,7 +134,7 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
             .border_sides([1.0, 0.0, 0.0, 0.0], t.border);
         if cmds.is_empty() {
             list = list.child(
-                text("No matching commands. Try “theme”, “note”, “space”, or “backup”.")
+                text("No matching commands. Try “theme”, “note”, “pile”, or “backup”.")
                     .font(inkling_rune_kit::sized(k.ty.small, 12.0))
                     .color(t.muted),
             );
@@ -267,7 +267,7 @@ fn scope_title(s: &InklingApp) -> String {
         Route::Space(id) => s
             .library
             .space_by_id(id)
-            .map_or_else(|| "Space".to_owned(), |sp| sp.name.clone()),
+            .map_or_else(|| "Pile".to_owned(), |sp| sp.name.clone()),
         Route::Shuffle => "Shuffle".to_owned(),
         Route::Trash => "Trash".to_owned(),
         Route::Item(_) => "Item".to_owned(),
