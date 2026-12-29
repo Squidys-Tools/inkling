@@ -122,6 +122,7 @@ pub fn library_card_el(
     let open_id = id.clone();
     let menu_id = id.clone();
     let drag_id = id.clone();
+    let drag_out_id = id.clone();
     let drag_label = if selected && multi_selecting {
         "Selected items".to_owned()
     } else {
@@ -137,6 +138,8 @@ pub fn library_card_el(
         .on_drag_payload(move |s: &InklingApp| {
             (!trashed).then(|| DragPayload::new(CardDrag(s.acting_ids(&drag_id))))
         })
+        // Inside the window the card goes to a Pile; past its edge, to another app.
+        .drag_out(move |s: &InklingApp| (!trashed).then(|| s.drag_out_item(&drag_out_id)).flatten())
         .drag_preview_label(drag_label);
 
     if selected || multi_selecting {

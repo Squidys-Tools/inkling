@@ -61,6 +61,20 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
         ));
     }
 
+    if let Some(picture) = menu.picture.clone() {
+        built = built.item(item("Copy image", "card-menu-copy-image").on_select_tx(
+            move |app: &mut InklingApp, tx: &mut Tx| {
+                app.card_menu = None;
+                tx.copy_image_then(&picture, |app: &mut InklingApp, copied, _| {
+                    app.toast = Some(match copied {
+                        Ok(()) => ToastNotice::info("Image copied".to_owned()),
+                        Err(_) => ToastNotice::error("Couldn\u{2019}t copy this image."),
+                    });
+                });
+            },
+        ));
+    }
+
     if cards.len() == 1
         && let Some(path) = first
             .local_asset_path
