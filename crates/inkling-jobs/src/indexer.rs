@@ -42,25 +42,50 @@ impl Indexer {
         }
     }
 
-    /// Embeds the newest item that needs it, fetching the model first if it is missing.
-    pub async fn step(&mut self) -> IndexStep {
-        let embedder = Arc::clone(&self.ctx.embedder);
+    async fn next_pending_item(&self, model_id: &str) -> Result<Option<(String, i64)>, ()> {
         let limit = u32::try_from(self.failed.len())
             .unwrap_or(u32::MAX - 1)
             .saturating_add(1);
-        let Ok(waiting) = self
+        let waiting = self
             .ctx
             .db
-            .items_awaiting_embedding(embedder.model_id(), limit)
+            .items_awaiting_embedding(model_id, limit)
             .await
-        else {
-            return IndexStep::Unavailable;
-        };
-        let Some((id, version)) = waiting
+            .map_err(|_| ())?;
+        Ok(waiting
             .into_iter()
-            .find(|(id, version)| self.failed.get(id) != Some(version))
-        else {
-            return IndexStep::Idle;
+            .find(|(id, version)| self.failed.get(id) != Some(version)))
+    }
+
+    async fn embed_item_text(
+        embedder: &Arc<dyn inkling_ai::Embedder>,
+        id: &str,
+        item: &ItemRecord,
+    ) -> Result<Vec<f32>, IndexStep> {
+        let Some(text) = embedding_input(item) else {
+            return Ok(Vec::new());
+        };
+        let model = Arc::clone(embedder);
+        match tokio::task::spawn_blocking(move || model.embed(&text)).await {
+            Ok(Ok(vector)) => Ok(vector),
+            Ok(Err(error @ AiError::ModelUnavailable(_))) => {
+                tracing::warn!(%error, "search model could not be loaded");
+                Err(IndexStep::Unavailable)
+            }
+            outcome => {
+                tracing::warn!(item_id = %id, ?outcome, "item could not be indexed");
+                Err(IndexStep::Indexed)
+            }
+        }
+    }
+
+    /// Embeds the newest item that needs it, fetching the model first if it is missing.
+    pub async fn step(&mut self) -> IndexStep {
+        let embedder = Arc::clone(&self.ctx.embedder);
+        let (id, version) = match self.next_pending_item(embedder.model_id()).await {
+            Ok(Some(candidate)) => candidate,
+            Ok(None) => return IndexStep::Idle,
+            Err(()) => return IndexStep::Unavailable,
         };
         if !embedder.is_ready()
             && let Err(error) = embedder.prepare().await
@@ -73,23 +98,13 @@ impl Indexer {
             return IndexStep::Indexed;
         };
 
-        // An item with nothing to read keeps an empty vector, which matches nothing.
-        let vector = match embedding_input(&item) {
-            None => Vec::new(),
-            Some(text) => {
-                let model = Arc::clone(&embedder);
-                match tokio::task::spawn_blocking(move || model.embed(&text)).await {
-                    Ok(Ok(vector)) => vector,
-                    Ok(Err(error @ AiError::ModelUnavailable(_))) => {
-                        tracing::warn!(%error, "search model could not be loaded");
-                        return IndexStep::Unavailable;
-                    }
-                    outcome => {
-                        tracing::warn!(item_id = %id, ?outcome, "item could not be indexed");
-                        self.failed.insert(id, version);
-                        return IndexStep::Indexed;
-                    }
+        let vector = match Self::embed_item_text(&embedder, &id, &item).await {
+            Ok(vector) => vector,
+            Err(step) => {
+                if step == IndexStep::Indexed {
+                    self.failed.insert(id, version);
                 }
+                return step;
             }
         };
         if let Err(error) = self
