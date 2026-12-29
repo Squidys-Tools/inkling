@@ -64,7 +64,15 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
                 90.0 + if pictured { QUOTE_PICTURE_HEIGHT } else { 0.0 }
             });
             let choices = editorial::poll_choices(social).map_or(0, |choices| choices.len().min(4));
-            176.0 + quote + 30.0 * f32::from(u8::try_from(choices).unwrap_or(4))
+            let reply = social.and_then(|s| s.get("replyTo")).map_or(0.0, |_| 20.0);
+            let link = social.and_then(|s| s.get("linkCard")).map_or(0.0, |link| {
+                if link["large"] == true && link.get("imagePath").is_some() {
+                    70.0 + LINK_PICTURE_HEIGHT
+                } else {
+                    90.0
+                }
+            });
+            176.0 + quote + reply + link + 30.0 * f32::from(u8::try_from(choices).unwrap_or(4))
         }
         ItemKind::File => 172.0,
     };
@@ -178,6 +186,9 @@ const fn draws_its_picture(kind: ItemKind) -> bool {
 fn post_media(card: &LibraryCard) -> Option<&Value> {
     card.metadata.social.as_ref()?.get("media")
 }
+
+/// The height of a link preview's picture when it spans the preview.
+const LINK_PICTURE_HEIGHT: f32 = 120.0;
 
 /// The height of the pictures of a quoted post.
 const QUOTE_PICTURE_HEIGHT: f32 = 90.0;

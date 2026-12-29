@@ -66,6 +66,14 @@ fn a_post_card_shows_only_the_pictures_in_its_own_folder() {
             "text": "Herons at the weir",
             "media": [ { "kind": "video", "path": own("x-quote-media-0.png") } ],
         },
+        "avatarPath": own("x-avatar.png"),
+        "replyTo": { "handle": "tomas_rey" },
+        "linkCard": {
+            "domain": "example.org",
+            "title": "Tide tables",
+            "large": false,
+            "imagePath": own("x-card.png"),
+        },
         // How an imported library keeps a poll.
         "poll": { "choices": [ { "label": "Spring", "votes": 2 } ], "final": true },
     }));
@@ -80,11 +88,25 @@ fn a_post_card_shows_only_the_pictures_in_its_own_folder() {
     rt.frame(1.0 / 60.0);
 
     let shown = rt.a11y_json();
-    for words in ["GIF", "▶ Video", "Spring", "100%"] {
+    for words in [
+        "GIF",
+        "▶ Video",
+        "Spring",
+        "100%",
+        "Replying to @tomas_rey",
+        "example.org",
+        "Tide tables",
+    ] {
         assert!(shown.contains(words), "{words}\n{shown}");
     }
     let drawn = |path: String| rt.find(&format!("picture-{path}")).is_some();
-    for name in ["x-media-0.png", "x-media-1.png", "x-quote-media-0.png"] {
+    for name in [
+        "x-media-0.png",
+        "x-media-1.png",
+        "x-quote-media-0.png",
+        "x-avatar.png",
+        "x-card.png",
+    ] {
         assert!(drawn(own(name)), "{name}\n{shown}");
     }
     assert!(!drawn(own("../other/thumb.png")));

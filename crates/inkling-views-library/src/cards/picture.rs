@@ -91,16 +91,13 @@ struct PostPicture<'a> {
 /// The pictures of `list` that are in `card`'s own folder. Metadata can come from anywhere,
 /// so no other path is opened.
 fn post_pictures<'a>(card: &LibraryCard, list: Option<&'a Value>) -> Vec<PostPicture<'a>> {
-    let folder = format!("assets/items/{}/", card.id);
     list.and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|picture| {
-            let path = picture["path"].as_str()?;
-            let name = path.strip_prefix(&folder)?;
-            (!name.contains(['/', '\\']) && name != "..").then(|| PostPicture {
+            Some(PostPicture {
                 kind: picture["kind"].as_str().unwrap_or("photo"),
-                path,
+                path: own_file(card, picture.get("path"))?,
             })
         })
         .take(4)
@@ -182,6 +179,43 @@ fn grid_cell(
         .h(height)
         .key(format!("picture-{path}"))
         .label(format!("Picture {} of {count}", at + 1))
+        .on_visible(move |app: &mut InklingApp, visible, _| {
+            if visible {
+                app.pictures.show(&path, size);
+            } else {
+                app.pictures.hide(&path);
+            }
+        })
+        .child(inner)
+}
+
+/// Whether `path` names a file in `card`'s own folder. Metadata can come from anywhere, so
+/// no other path is opened.
+pub(crate) fn own_file<'a>(card: &LibraryCard, path: Option<&'a Value>) -> Option<&'a str> {
+    let path = path?.as_str()?;
+    let name = path.strip_prefix(&format!("assets/items/{}/", card.id))?;
+    (!name.contains(['/', '\\']) && name != "..").then_some(path)
+}
+
+/// The picture at `path` filling a box of `size` points with rounded corners, over
+/// `placeholder`'s color while it loads.
+pub(crate) fn kept_picture(
+    path: &str,
+    pictures: &Pictures,
+    size: [f32; 2],
+    radius: f32,
+    k: &Kit,
+) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut inner = col().w_full().h(size[1]).radius(radius);
+    inner = match pictures.get(path) {
+        Some(pixels) => inner.pixels_fit(&pixels, SurfaceFit::Fill),
+        None => inner.fill(t.hover),
+    };
+    let path = path.to_owned();
+    el().w_full()
+        .h(size[1])
+        .key(format!("picture-{path}"))
         .on_visible(move |app: &mut InklingApp, visible, _| {
             if visible {
                 app.pictures.show(&path, size);

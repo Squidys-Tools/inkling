@@ -7,8 +7,10 @@ use rune::{El, col, el, row, text};
 use rune_kit::Kit;
 use serde_json::Value;
 
-use super::picture::{book_cover_size, picture_frame_rounded, post_picture_grid};
-use super::{CARD_WIDTH, QUOTE_PICTURE_HEIGHT, excerpt};
+use super::picture::{
+    book_cover_size, kept_picture, own_file, picture_frame_rounded, post_picture_grid,
+};
+use super::{CARD_WIDTH, LINK_PICTURE_HEIGHT, QUOTE_PICTURE_HEIGHT, excerpt};
 
 /// Paper sheet rising out of a dark pocket backdrop (Note, Article, PDF, File, Video-without-poster).
 pub(super) fn paper_pocket_card(
@@ -338,7 +340,7 @@ pub(super) fn post_card_body(
                         .items_center()
                         .gap(9.0)
                         .min_w(0.0)
-                        .child(
+                        .child(avatar(saved, pictures, k).unwrap_or_else(|| {
                             row()
                                 .size(28.0, 28.0)
                                 .radius(14.0)
@@ -349,8 +351,8 @@ pub(super) fn post_card_body(
                                     text(initial)
                                         .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
                                         .color(t.ink_strong),
-                                ),
-                        )
+                                )
+                        }))
                         .child(
                             col()
                                 .gap(1.0)
@@ -373,6 +375,11 @@ pub(super) fn post_card_body(
                         .color(t.muted),
                 ),
         )
+        .children(replying_to(card_social).map(|to| {
+            text(to)
+                .font(inkling_rune_kit::sized(k.ty.small, 11.5))
+                .color(t.muted)
+        }))
         .child(
             text(lead)
                 .font(inkling_rune_kit::sized(k.ty.ui, 13.5))
@@ -388,8 +395,75 @@ pub(super) fn post_card_body(
                 .wrap(),
         );
     }
-    card.children(quoted(saved, pictures, t, k))
+    card.children(link_preview(saved, pictures, t, k))
+        .children(quoted(saved, pictures, t, k))
         .children(poll(card_social, t, k))
+}
+
+/// The author's profile picture: round, or square for a business.
+fn avatar(card: &LibraryCard, pictures: &Pictures, k: &Kit) -> Option<El> {
+    let social = card.metadata.social.as_ref()?;
+    let path = own_file(card, social.get("avatarPath"))?;
+    let radius = if social["squareAvatar"] == true {
+        6.0
+    } else {
+        14.0
+    };
+    let picture = kept_picture(path, pictures, [28.0, 28.0], radius, k);
+    Some(el().w(28.0).min_w(28.0).child(picture))
+}
+
+fn replying_to(social: Option<&Value>) -> Option<String> {
+    let handle = social?.get("replyTo")?["handle"].as_str()?;
+    Some(format!("Replying to @{handle}"))
+}
+
+/// The preview of the page a post links to.
+fn link_preview(card: &LibraryCard, pictures: &Pictures, t: &InklingTokens, k: &Kit) -> Option<El> {
+    let link = card.metadata.social.as_ref()?.get("linkCard")?;
+    let said = |key: &str| link[key].as_str().filter(|value| !value.is_empty());
+    let said_in = |words: &str, font, color| {
+        text(excerpt(words))
+            .font(inkling_rune_kit::sized(font, 12.0))
+            .color(color)
+            .wrap()
+    };
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .px(10.0)
+        .py(8.0)
+        .gap(2.0)
+        .children(said("domain").map(|domain| said_in(domain, k.ty.small, t.muted)))
+        .children(said("title").map(|title| said_in(title, k.ty.ui_medium, t.ink_strong)))
+        .children(said("description").map(|about| said_in(about, k.ty.small, t.ink_soft)));
+    let picture = own_file(card, link.get("imagePath"));
+    let preview = col().w_full().radius(8.0).border(1.0, t.border);
+    Some(match picture {
+        Some(path) if link["large"] == true => preview
+            .child(kept_picture(
+                path,
+                pictures,
+                [CARD_WIDTH, LINK_PICTURE_HEIGHT],
+                8.0,
+                k,
+            ))
+            .child(words),
+        Some(path) => preview.child(
+            row()
+                .w_full()
+                .items_center()
+                .child(el().w(80.0).min_w(80.0).pl(8.0).py(8.0).child(kept_picture(
+                    path,
+                    pictures,
+                    [72.0, 72.0],
+                    8.0,
+                    k,
+                )))
+                .child(words),
+        ),
+        None => preview.child(words),
+    })
 }
 
 /// The post a post quotes, in a box of its own.
