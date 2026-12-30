@@ -1,6 +1,8 @@
 //! Library mutations: archiving, trash emptying, detail saving, Space membership,
 //! and Shuffle stepping.
 
+use std::time::{Duration, Instant};
+
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor, SpaceKind};
 use rune::TextEdit;
 use uuid::Uuid;
@@ -12,6 +14,9 @@ use super::{DeleteTarget, InklingApp, ModalKind, Route, ToastNotice, kind_name, 
 fn is_sample_card(card: &LibraryCard) -> bool {
     card.metadata.sample == Some(true) || card.id.starts_with("sample-")
 }
+
+/// How long the person stops typing before their note is written.
+const NOTE_PAUSE: Duration = Duration::from_millis(800);
 
 /// The words the item editor held when it was opened or last saved.
 #[derive(Debug, Clone, Default)]
@@ -196,6 +201,61 @@ impl InklingApp {
         )));
     }
 
+    /// Writes what has been typed in the open item and not saved, as the window closes.
+    pub fn save_unsaved_edits(&mut self) {
+        if self.detail_dirty && matches!(self.route, Route::Item(_)) {
+            self.save_active_detail();
+        }
+    }
+
+    /// Writes the person's note once they stop typing. Returns how much longer to wait, if
+    /// they have not.
+    pub fn save_note_if_settled(&mut self, now: Instant) -> Option<Duration> {
+        let Route::Item(ref id) = self.route else {
+            self.note_typed = None;
+            return None;
+        };
+        if self.detail_note.text == self.detail_loaded.note {
+            self.note_typed = None;
+            return None;
+        }
+        match &self.note_typed {
+            Some((typed, since)) if *typed == self.detail_note.text => {
+                let wait = NOTE_PAUSE.saturating_sub(now.saturating_duration_since(*since));
+                if !wait.is_zero() {
+                    return Some(wait);
+                }
+            }
+            _ => {
+                self.note_typed = Some((self.detail_note.text.clone(), now));
+                return Some(NOTE_PAUSE);
+            }
+        }
+        let id = id.clone();
+        let note = self.detail_note.text.clone();
+        self.note_typed = None;
+        self.detail_loaded.note.clone_from(&note);
+        self.hold_note(&id, &note);
+        if let Some(card) = self.library.cards.iter_mut().find(|c| c.id == id) {
+            card.updated_at = now_epoch_ms();
+            card.metadata.sample = None;
+        }
+        if let Some(ref sink) = self.persistence {
+            sink.update_item(&id, None, None, Some(note));
+        }
+        self.detail_dirty = self.detail_title.text.trim() != self.detail_loaded.title.trim()
+            || self.detail_body.text != self.detail_loaded.body;
+        None
+    }
+
+    fn hold_note(&mut self, id: &str, note: &str) {
+        if note.trim().is_empty() {
+            self.library.notes.remove(id);
+        } else {
+            self.library.notes.insert(id.to_owned(), note.to_owned());
+        }
+    }
+
     /// Saves edits from the active item detail buffers back into the library and persistence sink.
     pub fn save_active_detail(&mut self) {
         let Route::Item(ref id) = self.route else {
@@ -236,6 +296,8 @@ impl InklingApp {
                 }
             }
             card.updated_at = now_epoch_ms();
+            // A sample the person has written in is theirs, and Remove samples keeps it.
+            card.metadata.sample = None;
         }
         if let Some(ref body) = body {
             self.library.bodies.insert(id.clone(), body.clone());
@@ -246,11 +308,7 @@ impl InklingApp {
             self.library.formatted.take_if(|(held, _)| *held == id);
         }
         if let Some(ref note) = note {
-            if note.trim().is_empty() {
-                self.library.notes.remove(&id);
-            } else {
-                self.library.notes.insert(id.clone(), note.clone());
-            }
+            self.hold_note(&id, note);
         }
         if let Some(ref sink) = self.persistence {
             sink.update_item(&id, title, body, note);

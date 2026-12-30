@@ -742,3 +742,39 @@ async fn a_permanent_delete_takes_files_and_memberships_with_it() {
     assert_eq!(db.remove_samples().await.expect("samples").len(), 1);
     assert!(!folder(&ids[2]).exists());
 }
+
+#[tokio::test]
+async fn a_sample_the_person_wrote_on_is_not_removed_with_the_rest() {
+    let db = LibraryDb::open_in_memory().await.expect("db");
+    let mut ids = Vec::new();
+    for title in ["read", "written on"] {
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some(title.to_owned()),
+                body: "sample".to_owned(),
+                metadata: None,
+                sample: Some(true),
+            })
+            .await
+            .expect("sample");
+        ids.push(note.detail.id);
+    }
+    db.update_item_from_user(UpdateItemInput {
+        id: ids[1].clone(),
+        title: None,
+        description: None,
+        body: None,
+        body_format: None,
+        note: Some("mine now".to_owned()),
+        source_url: None,
+        source_label: None,
+        local_asset_path: None,
+        thumbnail_path: None,
+        metadata: None,
+        metadata_patch: None,
+    })
+    .await
+    .expect("update");
+
+    assert_eq!(db.remove_samples().await.expect("remove"), [ids[0].clone()]);
+}

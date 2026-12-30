@@ -12,6 +12,9 @@ use crate::state::{AiApp, LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffe
 
 /// Async persistence bridge invoked by [`crate::state::InklingApp`] mutations.
 pub trait PersistenceSink: Send + Sync {
+    /// Returns once everything written before this call is stored. Quitting waits on it, so
+    /// it must not be called from the runtime that does the writing.
+    fn flush(&self) {}
     fn save_setting(&self, key: &str, value: &str);
     fn create_note(&self, card: &LibraryCard, body: &str);
     fn create_quote(&self, card: &LibraryCard, body: &str);

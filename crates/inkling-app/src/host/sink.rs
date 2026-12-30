@@ -352,6 +352,10 @@ impl PersistenceSink for LiveDesktopSink {
             .map_or_default(|mut queue| std::mem::take(&mut *queue))
     }
 
+    fn flush(&self) {
+        self.handle.block_on(self.inner.flushed());
+    }
+
     fn save_setting(&self, key: &str, value: &str) {
         self.inner.save_setting(key, value);
         if key == "general.launch_at_login"

@@ -64,6 +64,9 @@ fn apply_backend_changes(s: &mut InklingApp, now: f64, tx: &mut Tx) -> bool {
     if let Some(wait) = s.save_window_if_settled(Instant::now()) {
         tx.wake_after(wait);
     }
+    if let Some(wait) = s.save_note_if_settled(Instant::now()) {
+        tx.wake_after(wait);
+    }
     // The person just pressed Connect in the browser; bring the question to them.
     if s.pairing_request.is_some() && s.pairing_request != asked {
         tray::show_window();
