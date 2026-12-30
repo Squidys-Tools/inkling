@@ -6,8 +6,6 @@ use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor, SpaceKin
 use rune::TextEdit;
 use uuid::Uuid;
 
-use super::pdf::pdf_path;
-use super::video::video_path;
 use super::{
     DeleteTarget, DeletedSpace, InklingApp, ModalKind, Route, ToastNotice, kind_name, now_epoch_ms,
 };
@@ -617,19 +615,16 @@ impl InklingApp {
                 self.pictures.hold(&embedded);
             }
         }
-        self.reader_mode = self
-            .library
-            .card_by_id(id)
-            // A saved PDF opens on its pages, a video on its player, an article on its text
-            // and a written note on its page.
-            .is_some_and(|c| {
-                (ItemKind::parse_or_default(&c.kind) == ItemKind::Note
-                    && !self.detail_body.text.trim().is_empty())
-                    || pdf_path(c).is_some()
-                    || video_path(c).is_some()
-                    || c.has_article_content
-                    || self.library.articles.contains_key(id)
-            });
+        // An item opens on what was saved. Only an empty note opens ready to be written.
+        self.reader_mode = self.library.card_by_id(id).is_some_and(|c| {
+            c.has_article_content
+                || self.library.articles.contains_key(id)
+                || match ItemKind::parse_or_default(&c.kind) {
+                    ItemKind::Note => !self.detail_body.text.trim().is_empty(),
+                    ItemKind::Image | ItemKind::Quote => false,
+                    _ => true,
+                }
+        });
     }
 }
 

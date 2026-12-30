@@ -1,10 +1,11 @@
-//! Item Detail workspace: Editorial Markdown Reader, Focus Note Editor,
+//! Item Detail workspace: Editorial Markdown Reader, Focus Note Editor, saved pages,
 //! Inspector with live Margin Note editor, and Quick Preview modal.
 
 mod editor;
 mod inspector;
 mod note_page;
 mod quick_preview;
+mod saved_page;
 mod source_actions;
 
 pub use editor::item_detail_view;

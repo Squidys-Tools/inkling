@@ -1,6 +1,7 @@
 //! Item Detail stage, minimal Editorial Article Reader, and Focus Note Editor (`Cmd+S` to save).
 
 use super::note_page::note_page;
+use super::saved_page::saved_page;
 use super::source_actions::{open_link, source_actions};
 use crate::cards::{book_cover_size, picture_frame_rounded, post_picture_grid};
 use inkling_app_state::{
@@ -58,7 +59,17 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         }
         ItemKind::Quote => detail_quote_stage(s, card, k),
         ItemKind::Note if s.reader_mode && written => note_page(s, card, k),
+        ItemKind::Note => detail_editor_body(s, card, k),
+        _ if s.reader_mode => saved_page(s, card, k),
         _ => detail_editor_body(s, card, k),
+    };
+    // What the toggle leads back to from the editor.
+    let shown = if video_path(card).is_some() {
+        Some("Watch")
+    } else if has_article || has_stage || written {
+        Some("Read")
+    } else {
+        (!matches!(kind, ItemKind::Note | ItemKind::Image | ItemKind::Quote)).then_some("View")
     };
 
     col()
@@ -67,16 +78,16 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         .h_full()
         .min_h(0.0)
         .fill(t.item.stage)
-        .child(detail_quiet_bar(
-            s,
-            card,
-            has_article || has_stage || written,
-            k,
-        ))
+        .child(detail_quiet_bar(s, card, shown, k))
         .child(stage)
 }
 
-fn detail_quiet_bar(s: &InklingApp, card: &LibraryCard, has_article: bool, k: &Kit) -> El {
+fn detail_quiet_bar(
+    s: &InklingApp,
+    card: &LibraryCard,
+    shown: Option<&'static str>,
+    k: &Kit,
+) -> El {
     let t = k.ext::<InklingTokens>();
     let (prev_id, next_id) = s.adjacent_item_ids(&card.id);
     let id_for_archive = card.id.clone();
@@ -116,18 +127,14 @@ fn detail_quiet_bar(s: &InklingApp, card: &LibraryCard, has_article: bool, k: &K
         .items_center()
         .gap(6.0)
         .children(source_actions(s, card, k));
-    if has_article {
+    if let Some(shown) = shown {
         right = right.child(
-            Button::new(match (s.reader_mode, video_path(card)) {
-                (true, _) => "Edit",
-                (false, Some(_)) => "Watch",
-                (false, None) => "Read",
-            })
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Regular)
-            .on_press(|app: &mut InklingApp| app.reader_mode = !app.reader_mode)
-            .build(k)
-            .key("detail-reader-toggle"),
+            Button::new(if s.reader_mode { "Edit" } else { shown })
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Regular)
+                .on_press(|app: &mut InklingApp| app.reader_mode = !app.reader_mode)
+                .build(k)
+                .key("detail-reader-toggle"),
         );
     }
     right = right

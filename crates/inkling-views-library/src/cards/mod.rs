@@ -17,6 +17,12 @@ use serde_json::Value;
 
 use inkling_app_state::{CardDrag, InklingApp, Pictures, picture_path};
 
+/// A post as its open item shows it, with everything it says.
+pub(crate) fn open_post(card: &LibraryCard, pictures: &Pictures, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    editorial::post_card_body(card, pictures, true, &t, k)
+}
+
 /// Estimates a deterministic editorial card height (in points) for the masonry lane solver.
 #[must_use]
 pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
@@ -132,7 +138,7 @@ pub fn library_card_el(
         }
         ItemKind::Book => editorial::book_card_body(card, pictures, title, &t, k),
         ItemKind::Note => editorial::note_card_body(title, desc, words, &t, k),
-        ItemKind::Post => editorial::post_card_body(card, pictures, title, desc, source, &t, k),
+        ItemKind::Post => editorial::post_card_body(card, pictures, false, &t, k),
         ItemKind::Article => editorial::article_card_body(card, title, desc, source, &t, k),
         ItemKind::Image => media::image_card_body(card, pictures, title, source, &t, k),
         ItemKind::Video => media::video_card_body(card, pictures, title, desc, source, &t, k),
