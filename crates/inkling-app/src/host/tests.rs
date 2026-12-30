@@ -653,3 +653,31 @@ fn an_opened_article_is_answered_with_its_shape() {
     };
     assert_eq!(markdown.as_deref(), Some("## Tides\n\nSprings run higher."));
 }
+
+#[test]
+fn what_was_typed_in_an_open_item_survives_quitting() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let (session, mut app) = boot(&args);
+    app.create_untitled_note_and_open();
+    app.detail_title = rune::TextEdit::new("Kept");
+    app.detail_note = rune::TextEdit::new("why I saved it");
+    app.detail_dirty = true;
+
+    // What the quit hook does, in its order.
+    app.save_unsaved_edits();
+    app.persistence.clone().expect("a library").flush();
+    session.shutdown();
+
+    let (session, app) = boot(&args);
+    let card = &app.library.cards[0];
+    assert_eq!(card.title.as_deref(), Some("Kept"));
+    assert_eq!(app.library.notes[&card.id], "why I saved it");
+    session.shutdown();
+}

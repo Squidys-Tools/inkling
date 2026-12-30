@@ -161,8 +161,13 @@ pub fn shutdown_kept_session() {
 
 /// Rune's quit hook: runs [`shutdown_kept_session`] off the UI thread while the app waits.
 pub fn on_quit_cleanup(app: &mut InklingApp, cleanup: QuitCleanup, _: &mut Tx) {
+    app.save_unsaved_edits();
     app.save_window();
+    let sink = app.persistence.clone();
     std::thread::spawn(move || {
+        if let Some(sink) = sink {
+            sink.flush();
+        }
         shutdown_kept_session();
         cleanup.finish();
     });

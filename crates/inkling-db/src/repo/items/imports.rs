@@ -142,7 +142,28 @@ impl LibraryDb {
         if renamed || wrote {
             self.mark_import_edited(&input.id).await?;
         }
+        if renamed || wrote || input.body.is_some() || input.description.is_some() {
+            self.keep_sample(&input.id).await?;
+        }
         self.update_item(input).await
+    }
+
+    /// A sample the person has written in is theirs, so Remove samples leaves it.
+    async fn keep_sample(&self, id: &str) -> Result<(), DbError> {
+        let Some(row) = item::Entity::find_by_id(id.to_owned())
+            .one(self.conn())
+            .await?
+        else {
+            return Ok(());
+        };
+        let mut meta = parse_metadata(&row.metadata);
+        if meta.remove("sample").is_none() {
+            return Ok(());
+        }
+        let mut active: item::ActiveModel = row.into();
+        active.metadata = Set(serialize_bounded_metadata(&meta)?);
+        active.update(self.conn()).await?;
+        Ok(())
     }
 
     /// Marks an imported item as the person's own. Other items are untouched.

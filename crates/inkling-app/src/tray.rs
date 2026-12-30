@@ -34,6 +34,8 @@ pub fn show_window() {
 /// With the setting on, closing hides the window instead of ending the app. If no
 /// tray icon can be made, closing quits as usual.
 pub fn on_close_request(app: &mut InklingApp, _: &mut Tx) -> CloseResponse {
+    // What was typed is written now, in case nobody opens the window again.
+    app.save_unsaved_edits();
     if app.settings.keep_in_tray
         && let Some(window) = WINDOW.get()
         && ensure(window)

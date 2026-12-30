@@ -156,6 +156,8 @@ pub struct InklingApp {
     pub detail_note: TextEdit,
     pub detail_dirty: bool,
     pub(super) detail_loaded: DetailText,
+    /// The note as last typed and not yet written, and when it was typed.
+    pub(super) note_typed: Option<(String, std::time::Instant)>,
     pub reader_mode: bool,
     pub bom_search: TextEdit,
     pub space_rename: TextEdit,
@@ -235,6 +237,7 @@ impl InklingApp {
             detail_note: TextEdit::new(""),
             detail_dirty: false,
             detail_loaded: DetailText::default(),
+            note_typed: None,
             reader_mode: false,
             bom_search: TextEdit::new(""),
             space_rename: TextEdit::new(""),
