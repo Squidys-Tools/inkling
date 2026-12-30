@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use inkling_rune_kit::{InklingTokens, icons, kit};
-use rune::{Cx, El, Spring, col, el, row, text};
+use rune::{Cx, El, PointerButton, Spring, col, el, row, text};
 use rune_kit::shell::{self, PaneMotion, SidebarPeek, SidebarToggle, SplitView, Toolbar};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
@@ -57,6 +57,18 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
         .fill(t.window)
         .on_drop_files(|app: &mut InklingApp, files, _| app.add_files(files))
         .on_paste_content(|app: &mut InklingApp, content, _| app.paste(content))
+        // A mouse's side buttons step through the items opened, as Alt+Left and Right do.
+        .on_button(|app: &mut InklingApp, button, _| {
+            if !matches!(app.route, Route::Item(_)) || app.modal.is_some() {
+                return false;
+            }
+            match button {
+                PointerButton::Back => app.view_back(),
+                PointerButton::Forward => app.view_forward(),
+                _ => return false,
+            }
+            true
+        })
         .child(shell_el)
         .children(layer);
 
