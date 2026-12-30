@@ -8,7 +8,9 @@ use uuid::Uuid;
 
 use super::pdf::pdf_path;
 use super::video::video_path;
-use super::{DeleteTarget, InklingApp, ModalKind, Route, ToastNotice, kind_name, now_epoch_ms};
+use super::{
+    DeleteTarget, DeletedSpace, InklingApp, ModalKind, Route, ToastNotice, kind_name, now_epoch_ms,
+};
 
 fn is_sample_card(card: &LibraryCard) -> bool {
     card.metadata.sample == Some(true) || card.id.starts_with("sample-")
@@ -406,25 +408,54 @@ impl InklingApp {
         self.toast = Some(ToastNotice::info(format!("Renamed {kind} to “{trimmed}”.")));
     }
 
-    /// Updates the filter query on the currently active Smart Space and persists to SQLite.
+    /// Saves the search typed into the open Trail's search line. An empty line keeps the
+    /// saved search, since an empty Trail would only repeat Everything.
     pub fn update_active_smart_space_query(&mut self) {
         let Route::Space(ref id) = self.route else {
             return;
         };
         let id = id.clone();
-        let trimmed = self.space_smart_query.text.trim().to_owned();
-        let updated_query =
-            if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
-                space.query.text = (!trimmed.is_empty()).then_some(trimmed);
-                space.updated_at = now_epoch_ms();
-                Some(space.query.clone())
-            } else {
-                None
-            };
-        if let (Some(sink), Some(query)) = (&self.persistence, updated_query) {
+        let typed = self.space_smart_query.text.trim().to_owned();
+        let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) else {
+            return;
+        };
+        if typed.is_empty() {
+            self.reset_trail_search();
+            return;
+        }
+        if space.query.text.as_deref() == Some(typed.as_str()) {
+            return;
+        }
+        space.query.text = Some(typed);
+        space.updated_at = now_epoch_ms();
+        let query = space.query.clone();
+        // What the old search found no longer says what the Trail holds.
+        self.library.trails.remove(&id);
+        if let Some(sink) = &self.persistence {
             sink.update_space_query(&id, &query);
         }
-        self.toast = Some(ToastNotice::info("Updated Trail filter."));
+        self.toast = Some(ToastNotice::info("Updated Trail search."));
+    }
+
+    /// Puts the saved search back in the open Trail's search line.
+    pub fn reset_trail_search(&mut self) {
+        let Route::Space(ref id) = self.route else {
+            return;
+        };
+        let saved = self
+            .library
+            .space_by_id(id)
+            .and_then(|space| space.query.text.clone())
+            .unwrap_or_default();
+        self.space_smart_query = TextEdit::new(saved);
+    }
+
+    /// Opens the new Trail form on the search in the search field.
+    pub fn save_search_as_trail(&mut self) {
+        let query = self.search.text.trim().to_owned();
+        self.open_new_space();
+        self.new_space.kind = SpaceKind::Smart;
+        self.new_space.smart_text = TextEdit::new(query);
     }
 
     /// Updates a Space's color and persists to SQLite.
@@ -451,7 +482,16 @@ impl InklingApp {
             .unwrap_or_default();
         let removed_name = removed.name.clone();
         let kind = kind_name(removed.kind);
-        self.last_deleted_space = Some((removed, members));
+        let excluded = self
+            .library
+            .trail_exclusions
+            .remove(space_id)
+            .unwrap_or_default();
+        self.last_deleted_space = Some(DeletedSpace {
+            space: removed,
+            members,
+            excluded,
+        });
         if let Some(ref sink) = self.persistence {
             sink.delete_space(space_id);
         }
@@ -465,7 +505,12 @@ impl InklingApp {
 
     /// Restores the most recently deleted Space and its item memberships (both UI and SQLite).
     pub fn undo_delete_space(&mut self) {
-        let Some((space, members)) = self.last_deleted_space.take() else {
+        let Some(DeletedSpace {
+            space,
+            members,
+            excluded,
+        }) = self.last_deleted_space.take()
+        else {
             return;
         };
         let space_id = space.id.clone();
@@ -476,6 +521,14 @@ impl InklingApp {
             for item_id in &members {
                 sink.set_space_membership(&space_id, item_id, true);
             }
+            for item_id in &excluded {
+                sink.set_space_membership(&space_id, item_id, false);
+            }
+        }
+        if !excluded.is_empty() {
+            self.library
+                .trail_exclusions
+                .insert(space_id.clone(), excluded);
         }
         self.library.spaces.push(space);
         self.library.spaces.sort_by_key(|sp| sp.position);

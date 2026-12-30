@@ -259,12 +259,19 @@ impl SqlitePersistenceSink {
     }
 }
 
+/// The Piles and Trails, what each Pile holds and what was taken out of each Trail.
+#[derive(Debug)]
+pub struct SpaceSnapshot {
+    pub spaces: Vec<Space>,
+    pub members: HashMap<String, HashSet<String>>,
+    pub excluded: HashMap<String, HashSet<String>>,
+}
+
 /// Reads every Space and which items each regular one holds.
-pub async fn snapshot_spaces(
-    db: &LibraryDb,
-) -> Result<(Vec<Space>, HashMap<String, HashSet<String>>), String> {
+pub async fn snapshot_spaces(db: &LibraryDb) -> Result<SpaceSnapshot, String> {
     let spaces = db.list_spaces().await.map_err(|e| e.to_string())?;
     let mut members = HashMap::new();
+    let mut excluded = HashMap::new();
     for space in &spaces {
         if space.kind == SpaceKind::Regular
             && let Ok(space_cards) = list_all_cards_in_scope(
@@ -279,7 +286,18 @@ pub async fn snapshot_spaces(
             members.insert(space.id.clone(), set);
         }
     }
-    Ok((spaces, members))
+    for space in &spaces {
+        if space.kind == SpaceKind::Smart
+            && let Some(trail) = db.smart_space(&space.id).await.map_err(|e| e.to_string())?
+        {
+            excluded.insert(space.id.clone(), trail.excluded);
+        }
+    }
+    Ok(SpaceSnapshot {
+        spaces,
+        members,
+        excluded,
+    })
 }
 
 /// Reads all active cards, archived cards, spaces, bodies, articles, notes, and memberships from [`LibraryDb`].
@@ -310,7 +328,11 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
         }
     }
 
-    let (spaces, space_members) = snapshot_spaces(db).await?;
+    let SpaceSnapshot {
+        spaces,
+        members: space_members,
+        excluded: trail_exclusions,
+    } = snapshot_spaces(db).await?;
 
     Ok(LibraryStore {
         cards,
@@ -320,6 +342,7 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
         imports,
         spaces,
         space_members,
+        trail_exclusions,
         ..LibraryStore::default()
     })
 }

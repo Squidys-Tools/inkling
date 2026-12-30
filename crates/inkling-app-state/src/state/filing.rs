@@ -57,6 +57,32 @@ impl InklingApp {
         self.set_in_pile(pile, ids, false);
     }
 
+    /// Takes these items out of a Trail, which its search would otherwise keep showing.
+    pub fn remove_from_trail(&mut self, trail: &str, ids: &[String]) {
+        self.set_in_pile(trail, ids, false);
+    }
+
+    /// Lets the Trail show these items again.
+    pub fn allow_in_trail(&mut self, trail: &str, ids: &[String]) {
+        self.set_in_pile(trail, ids, true);
+    }
+
+    fn set_in_trail(&mut self, trail: &str, id: &str, member: bool) {
+        let excluded = self
+            .library
+            .trail_exclusions
+            .entry(trail.to_owned())
+            .or_default();
+        if member {
+            excluded.remove(id);
+        } else {
+            excluded.insert(id.to_owned());
+        }
+        if let Some(ref sink) = self.persistence {
+            sink.set_space_membership(trail, id, member);
+        }
+    }
+
     /// Reverses the filing the notice tells of, and only that.
     pub fn undo_filing(&mut self) {
         let Some(refile) = self.toast.take().and_then(|toast| toast.refile) else {
@@ -70,17 +96,32 @@ impl InklingApp {
     }
 
     fn set_in_pile(&mut self, pile: &str, ids: &[String], member: bool) {
+        let trail = self
+            .library
+            .space_by_id(pile)
+            .is_some_and(|space| space.kind == SpaceKind::Smart);
         let mut changed = Vec::new();
         for id in ids {
-            let is_member = self
-                .library
-                .space_members
-                .get(pile)
-                .is_some_and(|members| members.contains(id));
+            let is_member = if trail {
+                !self.library.excluded_from(pile, id)
+            } else {
+                self.library
+                    .space_members
+                    .get(pile)
+                    .is_some_and(|members| members.contains(id))
+            };
             if is_member != member {
-                self.toggle_item_space(pile, id);
+                if trail {
+                    self.set_in_trail(pile, id, member);
+                } else {
+                    self.toggle_item_space(pile, id);
+                }
                 changed.push(id.clone());
             }
+        }
+        // What was let back in is found again by the Trail's search.
+        if trail && member && !changed.is_empty() {
+            self.request_trail(pile);
         }
         self.drop_hidden_picks();
         if let Some(name) = self.library.space_by_id(pile).map(|s| s.name.clone()) {
