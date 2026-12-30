@@ -10,7 +10,7 @@ pub use backup::{
     LastExport, ZipArchiveSummary, export_library, import_library, last_export,
     validate_archive_entry_path, validate_zip_import_bytes,
 };
-pub use earlier::{adopt_earlier_library, has_earlier_library};
+pub use earlier::{adopt_earlier_library, has_earlier_library, repair_earlier_link_kinds};
 pub use inbox::drain_inbox;
 pub use links::{import_links, last_link_import, link_import_undo_plan, undo_link_import};
 

@@ -13,6 +13,10 @@ pub async fn bring_over_earlier_libraries(
     state: &AppState,
     folders: Vec<PathBuf>,
 ) -> JoinHandle<()> {
+    // Before the cards are read for the first time.
+    if let Err(error) = inkling_sync::repair_earlier_link_kinds(&state.db).await {
+        tracing::warn!(%error, "could not repair the cards of links brought over earlier");
+    }
     let mut waiting = Vec::new();
     for folder in folders {
         match inkling_sync::has_earlier_library(&state.db, &folder).await {
