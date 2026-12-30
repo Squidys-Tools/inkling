@@ -99,7 +99,7 @@ fn build_main_content(s: &InklingApp, main_width: f32, k: &Kit, layer: &mut Vec<
     match &s.route {
         Route::Onboarding => onboarding_view(s, k),
         Route::Item(id) => item_detail_view(s, id, k),
-        Route::Shuffle => shuffle_view(s, k),
+        Route::Shuffle => shuffle_view(s, k, layer),
         Route::Everything | Route::Space(_) | Route::Trash => col()
             .w_full()
             .h_full()

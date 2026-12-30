@@ -189,6 +189,7 @@ pub struct InklingApp {
     pub screenshot_import: Option<bool>,
     pub card_menu: Option<CardMenu>,
     pub space_menu: Option<SpaceMenu>,
+    pub shuffle: super::ShuffleRun,
     /// The sidebar row a drag is over.
     pub drop_row: Option<String>,
 }
@@ -267,6 +268,7 @@ impl InklingApp {
             screenshot_import: None,
             card_menu: None,
             space_menu: None,
+            shuffle: super::ShuffleRun::default(),
             drop_row: None,
         }
     }
@@ -308,6 +310,16 @@ impl InklingApp {
                     sink.request_similar(id);
                     sink.request_article(id);
                 }
+            }
+            Route::Shuffle => {
+                // Coming back from an item returns to the run; this is a new one.
+                let from = match &self.route {
+                    Route::Shuffle => self.shuffle.from.clone(),
+                    Route::Item(_) => self.previous_route.clone(),
+                    other => other.clone(),
+                };
+                self.draw_shuffle(None);
+                self.shuffle.from = from;
             }
             Route::Space(id) => {
                 let (name, query_text) = self.library.space_by_id(id).map_or_else(

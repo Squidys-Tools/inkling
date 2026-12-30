@@ -25,7 +25,7 @@ const SHORTCUT_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("Find in library", "cmd+k"),
             ("Command palette", "cmd+shift+p"),
             ("Everything", "cmd+1"),
-            ("Shuffle", "cmd+2"),
+            ("Shuffle", "cmd+shift+s"),
             ("Trash", "cmd+9"),
             ("Previous item", "left"),
             ("Next item", "right"),

@@ -48,6 +48,15 @@ pub const SCENES: &[SceneEntry] = &[
     ("shuffle", |s| {
         s.library = demo_library_store();
         s.navigate(Route::Shuffle);
+        // A picture of the screen should not change from run to run.
+        s.shuffle.ids = s
+            .library
+            .cards
+            .iter()
+            .filter(|c| !c.archived)
+            .map(|c| c.id.clone())
+            .take(20)
+            .collect();
     }),
     ("trash", |s| {
         s.library = demo_library_store();

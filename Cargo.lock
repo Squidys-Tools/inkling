@@ -3122,6 +3122,7 @@ dependencies = [
 name = "inkling-views-library"
 version = "0.3.0"
 dependencies = [
+ "chrono",
  "inkling-app-state",
  "inkling-layout-wasm",
  "inkling-protocol",

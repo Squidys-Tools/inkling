@@ -42,6 +42,14 @@ fn handle_escape_key(s: &mut InklingApp, tx: &mut Tx) -> bool {
         s.close_item();
         return true;
     }
+    if matches!(s.route, Route::Shuffle) && !s.search_focused {
+        if s.pile_picker_open {
+            s.pile_picker_open = false;
+        } else {
+            s.finish_shuffle();
+        }
+        return true;
+    }
     if !s.search.text.is_empty() || s.search_focused {
         s.clear_search();
         tx.blur();
@@ -86,6 +94,10 @@ fn handle_command_shortcuts(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> b
     if ev.is_command('k') {
         s.focus_search();
         tx.focus("search-input", false);
+        return true;
+    }
+    if ev.is_command('s') && ev.mods.shift {
+        s.start_shuffle(None);
         return true;
     }
     if ev.is_command('s') && matches!(s.route, Route::Item(_)) {
@@ -279,6 +291,7 @@ fn focused_card(s: &InklingApp, tx: &Tx) -> Option<String> {
 fn handle_shuffle_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
     if !matches!(s.route, Route::Shuffle)
         || s.modal.is_some()
+        || s.pile_picker_open
         || s.search_focused
         || tx.text_focused()
         || ev.mods.cmd
@@ -287,31 +300,26 @@ fn handle_shuffle_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
     {
         return false;
     }
+    let letter = match &ev.key {
+        Key::Text(text) => text.to_lowercase(),
+        _ => String::new(),
+    };
     match &ev.key {
-        Key::Right => {
-            s.step_shuffle(1);
-            true
-        }
-        Key::Left => {
-            s.step_shuffle(-1);
-            true
-        }
+        Key::Right => s.step_shuffle(1),
+        Key::Left => s.step_shuffle(-1),
+        Key::Delete | Key::Backspace => s.trash_shuffle_card(),
         Key::Enter => {
-            let active: Vec<_> = s
-                .library
-                .cards
-                .iter()
-                .filter(|c| !c.archived)
-                .map(|c| c.id.clone())
-                .collect();
-            if let Some(id) = active.get(s.library.shuffle_index % active.len().max(1)) {
-                s.open_item(id.clone());
-                return true;
-            }
-            false
+            let Some(id) = s.shuffle_card().map(|card| card.id.clone()) else {
+                return false;
+            };
+            s.open_item(id);
         }
-        _ => false,
+        _ if letter == "k" => s.step_shuffle(1),
+        _ if letter == "a" => s.trash_shuffle_card(),
+        _ if letter == "s" => s.pile_picker_open = s.shuffle_card().is_some(),
+        _ => return false,
     }
+    true
 }
 
 fn handle_grid_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
