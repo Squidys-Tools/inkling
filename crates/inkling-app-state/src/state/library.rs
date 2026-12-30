@@ -152,6 +152,8 @@ pub struct LibraryStore {
     pub imports: HashMap<String, ImportedFrom>,
     pub spaces: Vec<Space>,
     pub space_members: HashMap<String, HashSet<String>>,
+    /// Items the person took out of each Trail.
+    pub trail_exclusions: HashMap<String, HashSet<String>>,
     /// The latest answer to a search: its text, and its matches best first.
     pub found: Option<(String, Vec<String>)>,
     /// What each Trail holds, for the Trails the library has answered.
@@ -241,6 +243,14 @@ impl LibraryStore {
             .count()
     }
 
+    /// Whether the person took this item out of the Trail.
+    #[must_use]
+    pub fn excluded_from(&self, trail: &str, id: &str) -> bool {
+        self.trail_exclusions
+            .get(trail)
+            .is_some_and(|ids| ids.contains(id))
+    }
+
     /// Evaluates whether a card belongs to `space`.
     #[must_use]
     pub fn card_in_space(&self, card: &LibraryCard, space: &Space) -> bool {
@@ -250,6 +260,9 @@ impl LibraryStore {
                 .get(&space.id)
                 .is_some_and(|set| set.contains(&card.id)),
             SpaceKind::Smart => {
+                if self.excluded_from(&space.id, &card.id) {
+                    return false;
+                }
                 if let Some(ids) = self.trails.get(&space.id) {
                     return ids.contains(&card.id);
                 }

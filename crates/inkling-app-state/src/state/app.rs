@@ -44,6 +44,14 @@ pub struct ToastNotice {
     pub refile: Option<Refile>,
 }
 
+/// A Pile or Trail just deleted, kept for Undo.
+#[derive(Debug, Clone)]
+pub struct DeletedSpace {
+    pub space: Space,
+    pub members: HashSet<String>,
+    pub excluded: HashSet<String>,
+}
+
 /// Items just put in a Pile, or just taken out of one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refile {
@@ -162,7 +170,7 @@ pub struct InklingApp {
     pub bom_search: TextEdit,
     pub space_rename: TextEdit,
     pub space_smart_query: TextEdit,
-    pub last_deleted_space: Option<(Space, HashSet<String>)>,
+    pub last_deleted_space: Option<DeletedSpace>,
     pub samples_banner_dismissed: bool,
     pub capture: CaptureForm,
     pub new_space: NewSpaceForm,

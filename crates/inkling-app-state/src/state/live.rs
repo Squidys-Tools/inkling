@@ -30,6 +30,7 @@ pub enum BackendEvent {
     Spaces {
         spaces: Vec<Space>,
         members: HashMap<String, HashSet<String>>,
+        excluded: HashMap<String, HashSet<String>>,
     },
     /// Everything was replaced, or too much changed to follow one item at a time.
     Replaced(Box<LibraryStore>),
@@ -189,9 +190,14 @@ impl InklingApp {
                     self.close_item();
                 }
             }
-            BackendEvent::Spaces { spaces, members } => {
+            BackendEvent::Spaces {
+                spaces,
+                members,
+                excluded,
+            } => {
                 self.library.spaces = spaces;
                 self.library.space_members = members;
+                self.library.trail_exclusions = excluded;
             }
             BackendEvent::Replaced(store) => {
                 self.library.cards = store.cards;
@@ -201,6 +207,7 @@ impl InklingApp {
                 self.library.imports = store.imports;
                 self.library.spaces = store.spaces;
                 self.library.space_members = store.space_members;
+                self.library.trail_exclusions = store.trail_exclusions;
                 self.library.selected_ids.clear();
                 self.library.focused_card_index = None;
                 if let Route::Item(open) = &self.route

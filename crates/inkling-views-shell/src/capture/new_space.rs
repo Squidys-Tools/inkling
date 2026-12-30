@@ -85,6 +85,13 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
 
     if s.new_space.kind == SpaceKind::Smart {
         card = card.child(smart_space_filter_fields(s, k));
+    } else if !s.new_space.smart_text.text.trim().is_empty() {
+        card = card.child(
+            text("A Pile holds what you put in it, so the search won’t be saved.")
+                .key("new-space-search-note")
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                .color(t.muted),
+        );
     }
 
     if let Some(ref err) = s.new_space.validation_error {

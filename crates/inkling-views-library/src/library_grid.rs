@@ -42,6 +42,10 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit, layer: &m
         page = page.child(space_header_bar(s, space, k));
     }
 
+    if !is_trash && let Some(query) = searched(s) {
+        page = page.child(search_row(query, visible.len(), k));
+    }
+
     if matches!(s.route, Route::Everything) && !s.samples_banner_dismissed {
         let sample_count = s.sample_item_count();
         if sample_count > 0 {
@@ -76,21 +80,57 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit, layer: &m
         )
 }
 
-fn empty_library_view(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
+/// The words the grid is narrowed to, when the search field holds a search.
+fn searched(s: &InklingApp) -> Option<&str> {
     let query = s.search.text.trim();
-    if !query.is_empty() && !query.starts_with('>') {
+    (!query.is_empty() && !query.starts_with('>')).then_some(query)
+}
+
+/// How many the search found, and the way to keep it as a Trail.
+fn search_row(query: &str, found: usize, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let results = if found == 1 { "result" } else { "results" };
+    row()
+        .key("search-row")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(12.0)
+        .child(
+            text(format!("{found} {results} for “{query}”"))
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                .color(t.muted),
+        )
+        .child(save_as_trail_button(k))
+}
+
+fn save_as_trail_button(k: &Kit) -> El {
+    Button::new("Save as Trail")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Regular)
+        .on_press(InklingApp::save_search_as_trail)
+        .build(k)
+        .key("save-as-trail-btn")
+}
+
+fn empty_library_view(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
+    if let Some(query) = searched(s) {
+        let clear = Button::new("Clear search")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Regular)
+            .on_press(|app: &mut InklingApp| app.clear_search())
+            .build(k)
+            .key("empty-clear-search");
+        let mut ways = row().items_center().gap(10.0).child(clear);
+        // A search that finds nothing yet can still be followed.
+        if !is_trash {
+            ways = ways.child(save_as_trail_button(k));
+        }
         return empty_state(
             &icons::SEARCH,
             "No matches found",
             format!("Nothing in this view matches “{query}”."),
-            Some(
-                Button::new("Clear search")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Regular)
-                    .on_press(|app: &mut InklingApp| app.clear_search())
-                    .build(k)
-                    .key("empty-clear-search"),
-            ),
+            Some(ways),
             k,
         );
     }
@@ -415,41 +455,69 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
     );
 
     if space.kind == SpaceKind::Smart {
-        bar = bar.child(smart_space_query_row(s, k));
+        bar = bar.child(smart_space_query_row(s, space, k));
     }
 
     bar.child(hairline(k))
 }
 
-fn smart_space_query_row(s: &InklingApp, k: &Kit) -> El {
+/// The Trail's search, edited where it is shown: Enter or clicking away saves it and
+/// Escape puts the saved one back.
+fn smart_space_query_row(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    row()
+    let mut line = row()
         .key("space-smart-query-row")
         .w_full()
         .items_center()
         .gap(10.0)
         .child(
-            text("Smart filter")
+            text("Search")
                 .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
                 .color(t.muted),
         )
         .child(
             TextInput::new(&s.space_smart_query)
-                .label("Trail filter query")
-                .placeholder("Match text across title, description, or source…")
+                .label("Trail search")
+                .placeholder("Add a search")
                 .width(Some(320.0))
                 .on_edit(|app: &mut InklingApp| &mut app.space_smart_query)
+                .on_submit(|app: &mut InklingApp, tx: &mut Tx| {
+                    app.update_active_smart_space_query();
+                    tx.blur();
+                })
+                .on_blur(|app: &mut InklingApp, _: &mut Tx| app.update_active_smart_space_query())
+                .on_key(|app: &mut InklingApp, ev, tx| {
+                    if ev.key != rune::Key::Escape {
+                        return false;
+                    }
+                    app.reset_trail_search();
+                    tx.blur();
+                    true
+                })
                 .build(k)
                 .key("space-query-input"),
         )
         .child(
-            Button::new("Apply filter")
+            Button::new("Save search")
                 .variant(ButtonVariant::Neutral)
                 .control_size(ControlSize::Regular)
                 .on_press(InklingApp::update_active_smart_space_query)
                 .build(k)
                 .key("space-query-save-btn"),
-        )
+        );
+    if space.query.text.is_none() {
+        let matching = space.query.kind.as_deref().map_or_else(
+            || "Matching by its name".to_owned(),
+            |kind| format!("Matching every {kind}"),
+        );
+        line = line.child(
+            text(matching)
+                .key("space-query-matching")
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
+                .color(t.muted),
+        );
+    }
+    line
 }
 
 fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit, layer: &mut Vec<El>) -> El {

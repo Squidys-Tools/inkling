@@ -307,6 +307,7 @@ impl InklingApp {
         self.library.spaces.push(space);
         self.new_space.reset();
         self.modal = None;
+        self.clear_search();
         self.navigate(Route::Space(id));
         self.toast = Some(ToastNotice::info(format!("Created {kind} “{name}”.")));
     }

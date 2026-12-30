@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use inkling_app_state::backend::{snapshot_from_db, snapshot_spaces};
+use inkling_app_state::backend::{SpaceSnapshot, snapshot_from_db, snapshot_spaces};
 use inkling_app_state::state::{BackendEvent, FeedSender, ItemUpdate};
 use inkling_db::LibraryDb;
 use inkling_protocol::LibraryChange;
@@ -105,8 +105,16 @@ impl Batch {
             events.push(BackendEvent::Removed(self.removed));
         }
         if self.spaces {
-            let (spaces, members) = snapshot_spaces(db).await?;
-            events.push(BackendEvent::Spaces { spaces, members });
+            let SpaceSnapshot {
+                spaces,
+                members,
+                excluded,
+            } = snapshot_spaces(db).await?;
+            events.push(BackendEvent::Spaces {
+                spaces,
+                members,
+                excluded,
+            });
         }
         Ok(events)
     }
