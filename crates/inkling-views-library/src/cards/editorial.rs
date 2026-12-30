@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::picture::{
     book_cover_size, kept_picture, own_file, picture_frame_rounded, post_picture_grid,
 };
-use super::{CARD_WIDTH, LINK_PICTURE_HEIGHT, QUOTE_PICTURE_HEIGHT, excerpt};
+use super::{CARD_WIDTH, LINK_PICTURE_HEIGHT, QUOTE_PICTURE_HEIGHT, card_title, excerpt};
 
 /// Paper sheet rising out of a dark pocket backdrop (Note, Article, PDF, File, Video-without-poster).
 pub(super) fn paper_pocket_card(
@@ -261,7 +261,8 @@ struct Byline {
     below: String,
 }
 
-fn byline(card: &LibraryCard, title: &str, desc: &str, source: &str) -> Byline {
+/// `whole` keeps the post's own words even under a title someone else gave it.
+fn byline(card: &LibraryCard, title: &str, desc: &str, source: &str, whole: bool) -> Byline {
     let said = |key: &str| {
         card.metadata
             .social
@@ -289,11 +290,21 @@ fn byline(card: &LibraryCard, title: &str, desc: &str, source: &str) -> Byline {
         .filter(|_| title == given)
         .unwrap_or(rest)
         .to_owned();
-    let below = if desc.trim() == lead.trim() {
+    let mut below = if desc.trim() == lead.trim() {
         String::new()
     } else {
         desc.trim().to_owned()
     };
+    if whole
+        && let Some(words) = said("text").map(str::trim)
+        && !lead.contains(words)
+        && !below.contains(words)
+    {
+        if !below.is_empty() {
+            below.push_str("\n\n");
+        }
+        below.push_str(words);
+    }
     Byline {
         author,
         under,
@@ -302,21 +313,23 @@ fn byline(card: &LibraryCard, title: &str, desc: &str, source: &str) -> Byline {
     }
 }
 
+/// A post's words and what it quotes and links to. The open item asks for it `whole`.
 pub(super) fn post_card_body(
     card: &LibraryCard,
     pictures: &Pictures,
-    title: &str,
-    desc: &str,
-    source: &str,
+    whole: bool,
     t: &InklingTokens,
     k: &Kit,
 ) -> El {
+    let title = card_title(card);
+    let desc = card.description.as_deref().unwrap_or("");
+    let source = card.source_label.as_deref().unwrap_or("");
     let Byline {
         author,
         under,
         lead,
         below,
-    } = byline(card, title, desc, source);
+    } = byline(card, title, desc, source, whole);
     let initial = author
         .chars()
         .next()
@@ -402,7 +415,7 @@ pub(super) fn post_card_body(
         );
     }
     card.children(link_preview(saved, pictures, t, k))
-        .children(quoted(saved, pictures, t, k))
+        .children(quoted(saved, pictures, whole, t, k))
         .children(poll(card_social, t, k))
 }
 
@@ -488,7 +501,13 @@ fn link_preview(card: &LibraryCard, pictures: &Pictures, t: &InklingTokens, k: &
 }
 
 /// The post a post quotes, in a box of its own.
-fn quoted(card: &LibraryCard, pictures: &Pictures, t: &InklingTokens, k: &Kit) -> Option<El> {
+fn quoted(
+    card: &LibraryCard,
+    pictures: &Pictures,
+    whole: bool,
+    t: &InklingTokens,
+    k: &Kit,
+) -> Option<El> {
     let quote = card.metadata.social.as_ref()?.get("quote")?;
     let said = |key: &str| quote[key].as_str().filter(|value| !value.is_empty());
     let who = said("authorName")
@@ -514,10 +533,14 @@ fn quoted(card: &LibraryCard, pictures: &Pictures, t: &InklingTokens, k: &Kit) -
                     .children(verified_mark(Some(quote), t))
             }))
             .child(
-                text(excerpt(said("text")?))
-                    .font(inkling_rune_kit::sized(k.ty.small, 12.0))
-                    .color(t.ink_soft)
-                    .wrap(),
+                text(if whole {
+                    said("text")?.to_owned()
+                } else {
+                    excerpt(said("text")?)
+                })
+                .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                .color(t.ink_soft)
+                .wrap(),
             )
             .children(post_picture_grid(
                 card,
