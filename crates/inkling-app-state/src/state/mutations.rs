@@ -1,5 +1,4 @@
-//! Library mutations: archiving, trash emptying, detail saving, Space membership,
-//! and Shuffle stepping.
+//! Library mutations: archiving, trash emptying, detail saving and Space membership.
 
 use std::time::{Duration, Instant};
 
@@ -505,20 +504,6 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.set_space_membership(space_id, item_id, added);
         }
-    }
-
-    /// Advances or rewinds the Shuffle deck.
-    pub fn step_shuffle(&mut self, delta: isize) {
-        let count = self.library.active_count();
-        if count == 0 {
-            self.library.shuffle_index = 0;
-            return;
-        }
-        let cur = self.library.shuffle_index.cast_signed();
-        let next = (cur + delta)
-            .rem_euclid(count.cast_signed())
-            .cast_unsigned();
-        self.library.shuffle_index = next;
     }
 
     /// Shows in the open editor what arrived from elsewhere. It counts as loaded, so saving

@@ -19,7 +19,7 @@ inkling-rune-kit = { path = "../inkling-rune-kit" }
 rune.workspace = true
 rune-kit.workspace = true
 serde_json.workspace = true
-uuid.workspace = true
+uuid = { workspace = true, features = ["v4"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 inkling-db = { path = "../inkling-db" }

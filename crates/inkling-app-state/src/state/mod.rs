@@ -20,6 +20,7 @@ mod paste;
 pub mod pdf;
 pub mod pictures;
 pub mod settings;
+mod shuffle;
 pub mod video;
 pub mod window;
 
@@ -40,6 +41,7 @@ pub use pictures::{Pictures, picture_path};
 pub use settings::{
     ReaderWidth, SettingsState, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
 };
+pub use shuffle::{RUN_LENGTH, ShuffleRun};
 pub use video::{VideoStage, video_path};
 pub use window::{WINDOW_SETTING, decode_window};
 

@@ -416,11 +416,23 @@ fn arrangeable(entry: El, space: &Space) -> El {
 #[must_use]
 pub fn space_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let menu = s.space_menu.as_ref()?;
-    s.library.space_by_id(&menu.id)?;
+    let kind = match s.library.space_by_id(&menu.id)?.kind {
+        SpaceKind::Regular => "Pile",
+        SpaceKind::Smart => "Trail",
+    };
+    let shuffled = menu.id.clone();
     let mut built = context_menu("space-menu", el(), Some(menu.at))
         .label("Sidebar item actions")
         .min_width(180.0)
-        .on_close(|app: &mut InklingApp| app.space_menu = None);
+        .on_close(|app: &mut InklingApp| app.space_menu = None)
+        .item(
+            MenuItem::new(format!("Shuffle this {kind}"))
+                .key("space-menu-shuffle")
+                .on_select(move |app: &mut InklingApp| {
+                    app.space_menu = None;
+                    app.start_shuffle(Some(shuffled.clone()));
+                }),
+        );
     for (label, key, steps) in [
         ("Move up", "space-menu-up", -1),
         ("Move down", "space-menu-down", 1),
