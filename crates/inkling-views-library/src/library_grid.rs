@@ -34,7 +34,13 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit, layer: &m
         .min_h(0.0)
         .scroll(rune::ScrollSpec::default())
         .padding(GRID_PADDING)
-        .gap(16.0);
+        .gap(16.0)
+        // Ctrl with the wheel, or a pinch, sizes the cards.
+        .on_magnify(|app: &mut InklingApp, event, _| {
+            let ended = matches!(event.phase, rune::GesturePhase::Ended);
+            app.magnify_cards(event.ticks, event.delta, ended);
+            true
+        });
 
     if let Route::Space(ref sid) = s.route
         && let Some(space) = s.library.space_by_id(sid)

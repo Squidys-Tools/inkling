@@ -68,6 +68,7 @@ pub struct AiApps {
 impl InklingApp {
     /// Adds inkling to `app`, or takes it out. What happened arrives through the feed.
     pub fn set_ai_app(&mut self, app: AiApp, on: bool) {
+        self.settings.removing_ai = None;
         if let Some(apps) = self.settings.ai_apps.as_mut() {
             apps.command = None;
         }

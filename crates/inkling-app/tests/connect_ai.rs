@@ -3,7 +3,7 @@
 use inkling_app::root_view;
 use inkling_app::state::InklingApp;
 use inkling_app_state::SettingsTab;
-use inkling_app_state::state::AiApps;
+use inkling_app_state::state::{AiApp, AiApps};
 use rune::{Env, Runtime};
 
 fn ai_settings(mut app: InklingApp) -> Runtime<InklingApp> {
@@ -41,4 +41,28 @@ fn each_known_app_has_its_own_button() {
 
     assert!(rt.find("setting-ai-claude").is_some());
     assert!(rt.find("setting-ai-lmstudio").is_some());
+}
+
+#[test]
+fn removing_an_app_asks_first() {
+    let mut app = InklingApp::new_empty();
+    app.settings.ai_apps = Some(AiApps {
+        connected: vec![AiApp::Claude],
+        command: None,
+    });
+    let mut rt = ai_settings(app);
+    let mut click = |key: &str| {
+        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key}"));
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        rt.state.settings.removing_ai
+    };
+
+    assert_eq!(click("setting-ai-claude"), Some(AiApp::Claude));
+    assert_eq!(click("setting-ai-keep"), None);
+    assert_eq!(click("setting-ai-claude"), Some(AiApp::Claude));
+    assert_eq!(click("setting-ai-remove"), None);
 }
