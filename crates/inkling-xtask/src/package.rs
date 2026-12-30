@@ -11,6 +11,8 @@ use crate::version::read_root_version;
 use crate::{PackagePlatform, TaskError};
 
 const DESKTOP_BINS: &[&str] = &["inkling-app", "inkling-library", "inkling-command"];
+/// Where Windows looks for what is installed for the current user.
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Inkling";
 
 pub(crate) fn build_packages(
     root: &Path,
@@ -298,7 +300,10 @@ fn package_windows(
             out_dir.join("inkling-windows-x86_64-setup.exe"),
         )?;
     } else {
-        eprintln!("warning: makensis not found; skipping NSIS installer generation");
+        // A release without the installer is one Windows cannot install or update.
+        return Err(TaskError::Message(
+            "makensis not found; install NSIS to build the Windows installer".to_owned(),
+        ));
     }
 
     println!(
@@ -406,9 +411,18 @@ Section \"Install\"\n\
   CreateDirectory \"$SMPROGRAMS\\Inkling\"\n\
   CreateShortcut \"$SMPROGRAMS\\Inkling\\Inkling.lnk\" \"$INSTDIR\\inkling-app.exe\"\n\
   WriteUninstaller \"$INSTDIR\\Uninstall.exe\"\n\
+  WriteRegStr HKCU \"{UNINSTALL_KEY}\" \"DisplayName\" \"Inkling\"\n\
+  WriteRegStr HKCU \"{UNINSTALL_KEY}\" \"DisplayVersion\" \"{version}\"\n\
+  WriteRegStr HKCU \"{UNINSTALL_KEY}\" \"DisplayIcon\" \"$INSTDIR\\inkling-app.exe\"\n\
+  WriteRegStr HKCU \"{UNINSTALL_KEY}\" \"Publisher\" \"getinkling\"\n\
+  WriteRegStr HKCU \"{UNINSTALL_KEY}\" \"InstallLocation\" \"$INSTDIR\"\n\
+  WriteRegStr HKCU \"{UNINSTALL_KEY}\" \"UninstallString\" '$\\\"$INSTDIR\\Uninstall.exe$\\\"'\n\
+  WriteRegDWORD HKCU \"{UNINSTALL_KEY}\" \"NoModify\" 1\n\
+  WriteRegDWORD HKCU \"{UNINSTALL_KEY}\" \"NoRepair\" 1\n\
 SectionEnd\n\
 \n\
 Section \"Uninstall\"\n\
+  DeleteRegKey HKCU \"{UNINSTALL_KEY}\"\n\
   Delete \"$SMPROGRAMS\\Inkling\\Inkling.lnk\"\n\
   RMDir \"$SMPROGRAMS\\Inkling\"\n\
   Delete \"$INSTDIR\\inkling-app.exe\"\n\
@@ -499,5 +513,9 @@ mod tests {
         );
         assert!(nsi.contains("Name \"Inkling 0.2.1\""));
         assert!(nsi.contains("Icon \"icon.ico\""));
+        assert!(nsi.contains(&format!(
+            "WriteRegStr HKCU \"{UNINSTALL_KEY}\" \"DisplayVersion\" \"0.2.1\""
+        )));
+        assert!(nsi.contains(&format!("DeleteRegKey HKCU \"{UNINSTALL_KEY}\"")));
     }
 }
