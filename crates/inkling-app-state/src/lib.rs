@@ -6,6 +6,7 @@
 pub mod backend;
 pub mod bom;
 pub mod platform;
+pub mod rich_note;
 pub mod state;
 
 pub use backend::{PersistenceSink, demo_library_store};

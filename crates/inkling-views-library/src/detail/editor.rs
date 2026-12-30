@@ -9,7 +9,9 @@ use inkling_app_state::{
 };
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_label};
-use rune::{Color, Cursor, El, Player, PlayerState, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, Cursor, El, InputCause, Player, PlayerState, SurfaceFit, Tx, col, el, icon, row, text,
+};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, Kit, Markdown, MissingImage, Slider, Stage, TextArea,
     TextInput,
@@ -923,15 +925,18 @@ fn detail_editor_body(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
                         .key("detail-title-input"),
                 )
                 .child(
-                    TextArea::new(&s.detail_body)
+                    TextArea::new(s.rich_note().map_or(&s.detail_body, |note| &note.edit))
                         .label("Item content")
                         .placeholder("Write thoughts, excerpts, or markdown notes…")
                         .rows(14)
                         .width(None)
                         .return_inserts_newline(true)
-                        .on_edit(|app: &mut InklingApp| {
-                            app.detail_dirty = true;
-                            &mut app.detail_body
+                        .on_edit(InklingApp::note_field)
+                        .on_change(|app: &mut InklingApp, tx| {
+                            app.rich_note_changed(matches!(
+                                tx.input_cause(),
+                                Some(InputCause::Typed | InputCause::ImeCommit)
+                            ));
                         })
                         .build(k)
                         .key("detail-body-editor"),
