@@ -73,13 +73,22 @@ impl std::fmt::Debug for AppState {
     }
 }
 
+/// The version this build compares releases against. A nightly is built with its own
+/// (`INKLING_BUILD_VERSION`, set by the release workflow), which the workspace version
+/// would rank below every later nightly.
+fn running_version() -> &'static str {
+    option_env!("INKLING_BUILD_VERSION")
+        .filter(|version| !version.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 impl AppState {
     pub fn new(db: LibraryDb, paths: LibraryPaths) -> Self {
         let (changes, _) = broadcast::channel(CHANGE_BROADCAST_CAPACITY);
         let token = random_alphanumeric_token(32).unwrap_or_else(|_| "dev-token".to_owned());
         let staging_dir = paths.root().join(".updates");
         let updater = Arc::new(
-            UpdateController::new(env!("CARGO_PKG_VERSION"), staging_dir)
+            UpdateController::new(running_version(), staging_dir)
                 .with_preferences(paths.root().join("updates.json")),
         );
         let embedder = Arc::new(NomicEmbedder::new(&paths.models_dir()));

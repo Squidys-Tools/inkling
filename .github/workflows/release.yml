@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+      # A nightly's own tag must not start the release again.
+      - "!v*-nightly.*"
   schedule:
     - cron: "0 5 * * *"
   workflow_dispatch:
@@ -31,8 +33,39 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  version:
+    name: Choose the version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      build_version: ${{ steps.version.outputs.build_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      # A nightly is a prerelease of the next patch, so it is newer than the last
+      # stable release and older than the one that follows.
+      - id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          if [[ "$INPUT_TAG" == *nightly* || ( -z "$INPUT_TAG" && "$EVENT_NAME" == "schedule" ) ]]; then
+            IFS='.' read -r major minor patch <<< "${version%%[-+]*}"
+            version="${major}.${minor}.$((patch + 1))-nightly.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+          fi
+          echo "build_version=${version}" >> "$GITHUB_OUTPUT"
+
   build:
     name: Package (${{ matrix.label }})
+    needs: version
+    env:
+      INKLING_BUILD_VERSION: ${{ needs.version.outputs.build_version }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +100,12 @@ jobs:
             pkg-config libssl-dev desktop-file-utils file xdg-utils \
             libpipewire-0.3-dev libclang-dev libegl-dev libgbm-dev libxcb-randr0-dev
 
+      # The runner image has no NSIS, and the Windows installer is built with it.
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install nsis --version=3.11.0 --yes --no-progress
+
       - name: Read Rust version and setup toolchain
         uses: ./.github/actions/setup-rust
         with:
@@ -96,7 +135,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -129,6 +168,7 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
+          BUILD_VERSION: ${{ needs.version.outputs.build_version }}
         run: |
           mkdir -p release-flat
           find release-assets -type f -exec cp {} release-flat/ \;
@@ -145,13 +185,12 @@ jobs:
           prerelease="false"
           publish_rolling="false"
           manifest_version="$base_version"
-          today="$(date -u +%Y%m%d)"
           pretty_date="$(date -u +%Y-%m-%d)"
           if [[ "$tag" == *nightly* ]]; then
             channel="nightly"
             prerelease="true"
             publish_rolling="true"
-            manifest_version="${base_version}-nightly.${today}.${GITHUB_RUN_NUMBER}"
+            manifest_version="$BUILD_VERSION"
             if [[ "$tag" == "nightly" ]]; then
               tag="v${manifest_version}"
             fi
