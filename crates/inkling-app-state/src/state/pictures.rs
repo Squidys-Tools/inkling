@@ -108,6 +108,8 @@ struct Opened {
     full: Image,
     /// Stands in when the original cannot be read.
     thumbnail: Option<Image>,
+    /// The view has been told the picture is ready to draw.
+    drawn: bool,
 }
 
 impl std::fmt::Debug for Pictures {
@@ -241,7 +243,23 @@ impl Pictures {
             path: path.to_owned(),
             full,
             thumbnail,
+            drawn: false,
         });
+    }
+
+    /// True once, when the opened picture has been decoded. The view draws it at its own
+    /// shape, so it has to be built again then and not only painted again.
+    pub fn poll(&mut self) -> bool {
+        let Some(opened) = &self.opened else {
+            return false;
+        };
+        if opened.drawn || self.opened(&opened.path).is_none() {
+            return false;
+        }
+        if let Some(opened) = &mut self.opened {
+            opened.drawn = true;
+        }
+        true
     }
 
     /// Lets go of the picture opened from `path`.
@@ -337,6 +355,8 @@ mod tests {
         let opened = pictures.opened.as_ref().expect("opened");
         let _ = opened.full.wait();
         let _ = opened.thumbnail.as_ref().expect("thumbnail").wait();
+        assert!(pictures.poll());
+        assert!(!pictures.poll());
         assert_eq!(
             pictures.opened("gone.png").map(|(_, size)| size),
             Some([1.0, 1.0])

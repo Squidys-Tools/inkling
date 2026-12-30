@@ -51,7 +51,8 @@ fn connect_feed(s: &mut InklingApp, waker: Waker) {
 fn apply_backend_changes(s: &mut InklingApp, now: f64, tx: &mut Tx) -> bool {
     let asked = s.pairing_request.clone();
     s.sync_screenshot_import();
-    let mut changed = s.apply_backend_events() | s.sync_library() | s.pdf.poll();
+    let mut changed =
+        s.apply_backend_events() | s.sync_library() | s.pdf.poll() | s.pictures.poll();
     if s.video.playing() {
         // The player draws its own frames; the time and scrubber beside it are the view's.
         tx.wake_after(std::time::Duration::from_millis(250));
