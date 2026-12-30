@@ -1,10 +1,13 @@
 //! A saved article's sanitized HTML as Markdown, which the reader draws with its paragraphs,
-//! headings, lists, quotes, code, tables, links and the pictures the library keeps.
+//! headings, lists, quotes, code, tables, links, footnotes and the pictures the library keeps.
+//! An embedded video is a link to it.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use scraper::{ElementRef, Html, Selector};
+
+use crate::providers::is_allowed_embed_url;
 
 /// Past this depth a page's markup is read as words alone.
 const MAX_DEPTH: usize = 48;
@@ -138,6 +141,22 @@ fn gather(
             "strong" | "b" => wrapped(child, depth, nesting, line, out, "**"),
             "em" | "i" => wrapped(child, depth, nesting, line, out, "*"),
             "code" | "kbd" | "samp" => line.code(&child.text().collect::<String>()),
+            "sup" => match footnote_number(child) {
+                Some(number) => line.markup(&number, child),
+                None => gather(child, depth + 1, nesting, line, out),
+            },
+            // The way back from a footnote, which the reader cannot follow.
+            "a" if is_way_back(child) => {}
+            "a" if footnote_number(child).is_some() => {
+                line.markup(&footnote_number(child).unwrap_or_default(), child);
+            }
+            // The reader cannot play an embedded video, so it links to it.
+            "iframe" => {
+                if let Some(link) = embed_link(child) {
+                    line.end(out);
+                    out.push(link);
+                }
+            }
             "a" => {
                 let target = child.value().attr("href").and_then(web_address);
                 let label = one_line(child, depth);
@@ -165,6 +184,90 @@ fn gather(
             _ => gather(child, depth + 1, nesting, line, out),
         }
     }
+}
+
+/// The part of the address after `#`, for a link that has one.
+fn fragment_of(link: ElementRef<'_>) -> Option<&str> {
+    Some(link.value().attr("href")?.split_once('#')?.1)
+}
+
+/// The raised number of a footnote, when `element` is one that links to its note.
+fn footnote_number(element: ElementRef<'_>) -> Option<String> {
+    let name = element.value().name();
+    let other = if name == "sup" { "a" } else { "sup" };
+    let inner = element
+        .descendants()
+        .skip(1)
+        .filter_map(ElementRef::wrap)
+        .find(|inner| inner.value().name() == other)?;
+    let link = if name == "a" { element } else { inner };
+    let fragment = fragment_of(link)?.to_ascii_lowercase();
+    if !["fn", "note", "cite", "ref"]
+        .iter()
+        .any(|part| fragment.contains(part))
+    {
+        return None;
+    }
+    let words: String = element.text().collect();
+    if inner.text().collect::<String>().trim() != words.trim() {
+        return None;
+    }
+    let number = words.trim().trim_start_matches('[').trim_end_matches(']');
+    if number.is_empty() || number.len() > 4 {
+        return None;
+    }
+    number
+        .chars()
+        .map(|digit| {
+            let at = usize::try_from(digit.to_digit(10)?).ok()?;
+            "\u{2070}\u{b9}\u{b2}\u{b3}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}"
+                .chars()
+                .nth(at)
+        })
+        .collect()
+}
+
+/// Whether `link` is the arrow or caret that leads from a footnote back to the text.
+fn is_way_back(link: ElementRef<'_>) -> bool {
+    let words: String = link.text().collect();
+    fragment_of(link).is_some()
+        && matches!(
+            words.trim().trim_end_matches('\u{fe0e}'),
+            "\u{21a9}" | "\u{2191}" | "^"
+        )
+}
+
+/// A link to what `frame` embeds, on the site it comes from.
+fn embed_link(frame: ElementRef<'_>) -> Option<String> {
+    let source = frame.value().attr("src")?;
+    if !is_allowed_embed_url(source) {
+        return None;
+    }
+    let url = url::Url::parse(source.trim()).ok()?;
+    let host = url.host_str()?;
+    let mut path = url.path_segments()?;
+    let (first, id) = (path.next(), path.next().filter(|id| !id.is_empty()));
+    let (mut words, address) = match (first, id) {
+        (Some("embed"), Some(id)) if host.contains("youtube") && id != "videoseries" => (
+            "Watch on YouTube".to_owned(),
+            format!("https://www.youtube.com/watch?v={id}"),
+        ),
+        (Some("video"), Some(id)) if host == "player.vimeo.com" => (
+            "Watch on Vimeo".to_owned(),
+            format!("https://vimeo.com/{id}"),
+        ),
+        _ => (
+            format!("Open what is embedded from {host}"),
+            url.to_string(),
+        ),
+    };
+    let mut title = Line::new(&NO_PICTURES);
+    title.words(frame.value().attr("title").unwrap_or_default());
+    let title = title.text.trim();
+    if !title.is_empty() {
+        words = format!("{words}: {title}");
+    }
+    Some(format!("[{words}](<{address}>)"))
 }
 
 /// The words of `element` as one line of Markdown, for a heading, a link or a table cell.
@@ -548,6 +651,44 @@ let high = 3.1;</pre>
         assert_eq!(
             formatted_article(html, &body, &kept).as_deref(),
             Some("Weir\n\n![A \\[heron\\]](<a.jpg>)\n\n- ![](<b.png>)\n\nLock gate")
+        );
+    }
+
+    #[test]
+    fn numbers_footnotes_and_drops_the_way_back() {
+        let html = concat!(
+            r##"<p>Weir<sup><a href="https://example.org/a#fn:1">1</a></sup> and"##,
+            r##" lock<a href="https://example.org/a#cite_note-12"><sup>[12]</sup></a>.</p>"##,
+            r##"<ol><li>Kew. <a href="https://example.org/a#fnref:1">↩︎</a></li>"##,
+            r##"<li><b><a href="https://example.org/a#cite_ref-12">^</a></b> Tables.</li></ol>"##,
+        );
+        assert_eq!(
+            markdown(html),
+            "Weir\u{b9} and lock\u{b9}\u{b2}.\n\n1. Kew.\n2. Tables."
+        );
+        // A raised number that leads somewhere else stays a link.
+        assert_eq!(
+            markdown(r#"<p>Area<sup><a href="https://example.org/sizes">2</a></sup></p>"#),
+            "Area[2](<https://example.org/sizes>)"
+        );
+    }
+
+    #[test]
+    fn links_to_an_embedded_video() {
+        let html = concat!(
+            "<p>Weir</p>",
+            r#"<iframe src="https://www.youtube-nocookie.com/embed/abc?start=4" title="At [dawn]"></iframe>"#,
+            r#"<iframe src="https://player.vimeo.com/video/76979871"></iframe>"#,
+            r#"<iframe src="https://evil.example/embed/abc"></iframe>"#,
+        );
+        assert_eq!(
+            markdown(html),
+            [
+                "Weir",
+                "[Watch on YouTube: At \\[dawn\\]](<https://www.youtube.com/watch?v=abc>)",
+                "[Watch on Vimeo](<https://vimeo.com/76979871>)",
+            ]
+            .join("\n\n")
         );
     }
 
