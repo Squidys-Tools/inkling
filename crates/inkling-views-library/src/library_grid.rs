@@ -252,7 +252,7 @@ fn build_masonry_grid(
         let lane = usize::from(placement.lane).min(lane_count.saturating_sub(1));
         let idx = placement.index as usize;
         if include_add_tile && idx == 0 {
-            columns[lane].push(add_tile_el(k));
+            columns[lane].push(add_tile_el(s, k));
         } else {
             let card_idx = idx.saturating_sub(usize::from(include_add_tile));
             if let Some(card) = visible.get(card_idx) {

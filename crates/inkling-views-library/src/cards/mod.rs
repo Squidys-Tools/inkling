@@ -11,11 +11,11 @@ pub use picture::{picture_frame, picture_frame_rounded};
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, card_shell, icons};
 use picture::has_post_pictures;
-use rune::{DragPayload, El, Key, Mods, col, el, icon, row, text};
-use rune_kit::Kit;
+use rune::{DragPayload, El, Key, Mods, Tx, col, el, icon, row, text};
+use rune_kit::{Kit, TextArea};
 use serde_json::Value;
 
-use inkling_app_state::{CaptureTab, CardDrag, InklingApp, Pictures, picture_path};
+use inkling_app_state::{CardDrag, InklingApp, Pictures, picture_path};
 
 /// Estimates a deterministic editorial card height (in points) for the masonry lane solver.
 #[must_use]
@@ -272,32 +272,63 @@ fn select_control(id: String, title: &str, selected: bool, t: &InklingTokens) ->
         .child(mark)
 }
 
-/// Quiet inline "Type a note, or paste a link…" tile at the top-left of the grid.
+/// The first cell of the grid: type a note or paste a link, and Enter saves it.
 #[must_use]
-pub fn add_tile_el(k: &Kit) -> El {
+pub fn add_tile_el(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
+    let hint = if s.add_tile.text.trim().is_empty() {
+        "Or drop files anywhere"
+    } else {
+        "Enter saves · Shift+Enter new line"
+    };
     col()
         .key("library-add-tile")
-        .role("button")
-        .focusable(true)
         .w_full()
-        .h(132.0)
+        .min_h(132.0)
         .radius(16.0)
-        .px(16.0)
-        .py(14.0)
+        .px(8.0)
+        .py(8.0)
+        .gap(8.0)
         .justify_between()
         .fill(t.app)
         .border(1.0, t.border)
-        .on_press(|s: &mut InklingApp| s.open_capture(CaptureTab::Note))
         .child(
-            text("Type a note, or paste a link…")
-                .font(inkling_rune_kit::sized(k.ty.ui_medium, 14.5))
-                .color(t.muted)
-                .wrap(),
+            TextArea::new(&s.add_tile)
+                .label("Add a note or a link")
+                .placeholder("Type a note, or paste a link…")
+                .plain()
+                .auto_grow(2, 10)
+                .width(None)
+                .on_edit(|app: &mut InklingApp| &mut app.add_tile)
+                // The tile stays ready for the next one.
+                .on_submit(|app: &mut InklingApp, tx: &mut Tx| {
+                    app.submit_add_tile();
+                    tx.focus("add-tile-input", false);
+                })
+                // A pasted picture or file is saved as itself; words go into the field.
+                .on_input_paste(|app: &mut InklingApp, content, _| {
+                    let carried = !content.files().is_empty()
+                        || (content.image().is_some() && content.text().trim().is_empty());
+                    if carried {
+                        app.paste(content);
+                    }
+                    carried
+                })
+                .on_key_preview(|_: &mut InklingApp, ev, tx| {
+                    if ev.key != Key::Escape {
+                        return false;
+                    }
+                    tx.blur();
+                    true
+                })
+                .build(k)
+                .key("add-tile-input"),
         )
         .child(
-            text("Or drop files anywhere")
-                .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
-                .color(t.faint),
+            el().px(8.0).pb(4.0).child(
+                text(hint)
+                    .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
+                    .color(t.faint),
+            ),
         )
 }

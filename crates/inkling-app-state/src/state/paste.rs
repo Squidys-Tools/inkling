@@ -23,6 +23,12 @@ impl InklingApp {
         }
     }
 
+    /// Saves what was typed into the add tile: a link as a link, anything else as a note.
+    pub fn submit_add_tile(&mut self) {
+        let words = std::mem::replace(&mut self.add_tile, TextEdit::new(""));
+        self.save_pasted_text(words.text.trim());
+    }
+
     fn add_picture(&mut self, png: &[u8]) {
         if let Some(ref sink) = self.persistence {
             sink.add_file_bytes("Pasted image.png", png, self.active_regular_space_id());

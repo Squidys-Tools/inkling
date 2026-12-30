@@ -170,6 +170,8 @@ pub struct InklingApp {
     pub bom_search: TextEdit,
     pub space_rename: TextEdit,
     pub space_smart_query: TextEdit,
+    /// Words in the grid's add tile, kept until they are saved.
+    pub add_tile: TextEdit,
     pub last_deleted_space: Option<DeletedSpace>,
     pub samples_banner_dismissed: bool,
     pub capture: CaptureForm,
@@ -251,6 +253,7 @@ impl InklingApp {
             bom_search: TextEdit::new(""),
             space_rename: TextEdit::new(""),
             space_smart_query: TextEdit::new(""),
+            add_tile: TextEdit::new(""),
             last_deleted_space: None,
             samples_banner_dismissed: false,
             capture: CaptureForm::default(),
