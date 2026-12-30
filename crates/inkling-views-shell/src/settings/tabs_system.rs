@@ -125,7 +125,7 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
                 ),
         );
     if let Some(apps) = &s.settings.ai_apps {
-        tab = tab.child(apps_box(apps, k));
+        tab = tab.child(apps_box(apps, s.settings.removing_ai, k));
     }
     if !s.settings.mcp_config.is_empty() {
         tab = tab.child(connect_box(s, k));
@@ -134,7 +134,7 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
 }
 
 /// The AI apps inkling can add itself to, each with its own button.
-fn apps_box(apps: &AiApps, k: &Kit) -> El {
+fn apps_box(apps: &AiApps, removing: Option<AiApp>, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let mut list = col()
         .key("setting-ai-apps")
@@ -146,6 +146,10 @@ fn apps_box(apps: &AiApps, k: &Kit) -> El {
         .border(1.0, t.border);
     for app in AiApp::ALL {
         let on = apps.connected.contains(&app);
+        if on && removing == Some(app) {
+            list = list.child(remove_question(app, k));
+            continue;
+        }
         list = list.child(
             row()
                 .w_full()
@@ -165,7 +169,13 @@ fn apps_box(apps: &AiApps, k: &Kit) -> El {
                             ButtonVariant::Neutral
                         })
                         .control_size(ControlSize::Regular)
-                        .on_press(move |state: &mut InklingApp| state.set_ai_app(app, !on))
+                        .on_press(move |state: &mut InklingApp| {
+                            if on {
+                                state.settings.removing_ai = Some(app);
+                            } else {
+                                state.set_ai_app(app, true);
+                            }
+                        })
                         .build(k)
                         .key(format!("setting-ai-{}", app.key())),
                 ),
@@ -196,6 +206,47 @@ fn apps_box(apps: &AiApps, k: &Kit) -> El {
             );
     }
     list
+}
+
+/// Asks before inkling is taken out of an AI app, in place of that app's row.
+fn remove_question(app: AiApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let name = app.name();
+    col()
+        .key(format!("setting-ai-{}-question", app.key()))
+        .w_full()
+        .gap(8.0)
+        .child(
+            text(format!(
+                "Remove inkling from {name}? It won’t be able to search or save to your library."
+            ))
+            .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+            .color(t.ink)
+            .wrap(),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .items_center()
+                .gap(8.0)
+                .child(
+                    Button::new("Cancel")
+                        .variant(ButtonVariant::Ghost)
+                        .control_size(ControlSize::Regular)
+                        .on_press(|state: &mut InklingApp| state.settings.removing_ai = None)
+                        .build(k)
+                        .key("setting-ai-keep"),
+                )
+                .child(
+                    Button::new("Remove")
+                        .variant(ButtonVariant::Danger)
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |state: &mut InklingApp| state.set_ai_app(app, false))
+                        .build(k)
+                        .key("setting-ai-remove"),
+                ),
+        )
 }
 
 /// The settings that let another app start inkling's MCP server, ready to copy.

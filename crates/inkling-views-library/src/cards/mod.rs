@@ -153,7 +153,7 @@ pub fn library_card_el(
         title.to_owned()
     };
     let trashed = card.archived;
-    let mut shell = card_shell(selected || focused, k)
+    let shell = card_shell(selected || focused, k)
         .key(format!("card-{id}"))
         .role("button")
         .label(title.to_owned())
@@ -183,21 +183,22 @@ pub fn library_card_el(
         .drag_out(move |s: &InklingApp| (!trashed).then(|| s.drag_out_item(&drag_out_id)).flatten())
         .drag_preview_label(drag_label);
 
-    if selected || multi_selecting {
-        shell = shell.child(
-            row()
-                .w_full()
-                .justify_end()
-                .px(12.0)
-                .pt(10.0)
-                .child(select_control(id, title, selected, &t)),
-        );
-    }
+    // The circle that picks a card shows while the card is hovered or focused, and stays
+    // while anything is picked.
+    let kept = selected || multi_selecting;
+    let mut pick = select_control(id, title, selected, &t).absolute(8.0, 8.0);
+    pick = if kept {
+        pick.focusable(true)
+    } else {
+        pick.group_opacity(0.0, 1.0)
+    };
 
     shell
+        .hover_group()
         .children(banner(card, kind, pictures, k))
         .child(body)
         .child(date::date_line(card, k))
+        .child(pick)
 }
 
 /// The kinds whose body draws the picture, so no banner goes above it.
@@ -264,7 +265,6 @@ fn select_control(id: String, title: &str, selected: bool, t: &InklingTokens) ->
         .role("checkbox")
         .label(format!("Select {title}"))
         .checked(selected)
-        .focusable(true)
         .size(24.0, 24.0)
         .radius(12.0)
         .center()

@@ -172,6 +172,8 @@ pub struct InklingApp {
     pub space_smart_query: TextEdit,
     /// Words in the grid's add tile, kept until they are saved.
     pub add_tile: TextEdit,
+    /// Wheel and pinch movement not yet worth a card size step.
+    pinched: f32,
     pub last_deleted_space: Option<DeletedSpace>,
     pub samples_banner_dismissed: bool,
     pub capture: CaptureForm,
@@ -254,6 +256,7 @@ impl InklingApp {
             space_rename: TextEdit::new(""),
             space_smart_query: TextEdit::new(""),
             add_tile: TextEdit::new(""),
+            pinched: 0.0,
             last_deleted_space: None,
             samples_banner_dismissed: false,
             capture: CaptureForm::default(),
@@ -798,6 +801,19 @@ impl InklingApp {
     pub fn step_card_size(&mut self, delta: i8) {
         let next = self.library.card_size.step(delta);
         self.set_card_size(next);
+    }
+
+    /// Takes in Ctrl with the wheel, or a pinch: a wheel notch is one size, and a pinch is
+    /// one for each quarter it grows or shrinks.
+    pub fn magnify_cards(&mut self, ticks: Option<f32>, delta: f32, ended: bool) {
+        self.pinched += ticks.unwrap_or(delta * 4.0);
+        if self.pinched.abs() >= 1.0 {
+            self.step_card_size(if self.pinched > 0.0 { 1 } else { -1 });
+            self.pinched = 0.0;
+        }
+        if ended {
+            self.pinched = 0.0;
+        }
     }
 
     /// Resets card size density to Balanced (`Medium`).
