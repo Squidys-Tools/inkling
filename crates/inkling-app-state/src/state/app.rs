@@ -161,6 +161,8 @@ pub struct InklingApp {
     pub asked_query: String,
     pub detail_title: TextEdit,
     pub detail_body: TextEdit,
+    /// The open note as formatted text, when editing it so would not rewrite it.
+    pub detail_rich: Option<crate::rich_note::RichNote>,
     pub detail_note: TextEdit,
     pub detail_dirty: bool,
     pub(super) detail_loaded: DetailText,
@@ -247,6 +249,7 @@ impl InklingApp {
             asked_query: String::new(),
             detail_title: TextEdit::new(""),
             detail_body: TextEdit::new(""),
+            detail_rich: None,
             detail_note: TextEdit::new(""),
             detail_dirty: false,
             detail_loaded: DetailText::default(),

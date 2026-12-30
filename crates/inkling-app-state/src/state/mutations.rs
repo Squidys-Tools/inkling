@@ -1,5 +1,6 @@
 //! Library mutations: archiving, trash emptying, detail saving and Space membership.
 
+use crate::rich_note::RichNote;
 use std::time::{Duration, Instant};
 
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor, SpaceKind};
@@ -573,6 +574,7 @@ impl InklingApp {
         }
         if self.detail_body.text != body {
             self.detail_body = TextEdit::new(body.clone());
+            self.open_rich_note(id);
         }
         if self.detail_note.text != note {
             self.detail_note = TextEdit::new(note.clone());
@@ -588,8 +590,55 @@ impl InklingApp {
         };
         body.replace_range(at + 1..at + 2, if checked { "x" } else { " " });
         self.detail_body = TextEdit::new(body);
+        if let Route::Item(id) = self.route.clone() {
+            self.open_rich_note(&id);
+        }
         self.save_active_detail();
         self.toast = None;
+    }
+
+    /// The open note as formatted text, while it still stands for the note's words.
+    #[must_use]
+    pub fn rich_note(&self) -> Option<&RichNote> {
+        self.detail_rich
+            .as_ref()
+            .filter(|note| note.markdown() == self.detail_body.text)
+    }
+
+    /// The text the note's editor types into.
+    pub fn note_field(&mut self) -> &mut TextEdit {
+        match &mut self.detail_rich {
+            Some(note) if note.markdown() == self.detail_body.text => &mut note.edit,
+            _ => {
+                self.detail_dirty = true;
+                &mut self.detail_body
+            }
+        }
+    }
+
+    /// Keeps the note's words in step with what was typed into the formatted text.
+    pub fn rich_note_changed(&mut self, typed: bool) {
+        let Some(note) = &mut self.detail_rich else {
+            return;
+        };
+        if note.markdown() != self.detail_body.text {
+            return;
+        }
+        let markdown = note.changed(typed);
+        if markdown != self.detail_body.text {
+            self.detail_body = TextEdit::new(markdown);
+            self.detail_dirty = true;
+        }
+    }
+
+    fn open_rich_note(&mut self, id: &str) {
+        let note = self
+            .library
+            .card_by_id(id)
+            .is_some_and(|card| ItemKind::parse_or_default(&card.kind) == ItemKind::Note);
+        self.detail_rich = note
+            .then(|| RichNote::new(&self.detail_body.text))
+            .flatten();
     }
 
     pub(super) fn load_detail_buffers(&mut self, id: &str) {
@@ -609,6 +658,7 @@ impl InklingApp {
         self.detail_body = TextEdit::new(body);
         self.detail_note = TextEdit::new(note);
         self.detail_dirty = false;
+        self.open_rich_note(id);
         if let Some(article) = self.library.articles.get(id) {
             let embedded = super::pictures::embedded_markdown_images(article);
             if !embedded.is_empty() {
