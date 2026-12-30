@@ -2,8 +2,8 @@
 
 use inkling_app_state::Pictures;
 use inkling_protocol::{ItemKind, LibraryCard};
-use inkling_rune_kit::{InklingTokens, kind_label};
-use rune::{El, col, el, row, text};
+use inkling_rune_kit::{InklingTokens, icons, kind_label};
+use rune::{El, col, el, icon, row, text};
 use rune_kit::Kit;
 use serde_json::Value;
 
@@ -358,9 +358,15 @@ pub(super) fn post_card_body(
                                 .gap(1.0)
                                 .min_w(0.0)
                                 .child(
-                                    text(author)
-                                        .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
-                                        .color(t.ink_strong),
+                                    row()
+                                        .items_center()
+                                        .gap(4.0)
+                                        .child(
+                                            text(author)
+                                                .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                                                .color(t.ink_strong),
+                                        )
+                                        .children(verified_mark(card_social, t)),
                                 )
                                 .child(
                                     text(under)
@@ -398,6 +404,21 @@ pub(super) fn post_card_body(
     card.children(link_preview(saved, pictures, t, k))
         .children(quoted(saved, pictures, t, k))
         .children(poll(card_social, t, k))
+}
+
+/// Small and in ink: it says the account is verified without drawing X's colors.
+fn verified_mark(author: Option<&Value>, t: &InklingTokens) -> Option<El> {
+    let kind = author?.get("verified")?.as_str()?;
+    matches!(kind, "blue" | "business" | "government").then(|| {
+        row()
+            .size(12.0, 12.0)
+            .radius(6.0)
+            .center()
+            .fill(t.ink_soft)
+            .role("img")
+            .label("Verified account")
+            .child(icon(&icons::CHECK, 8.0).color(t.surface))
+    })
 }
 
 /// The author's profile picture: round, or square for a business.
@@ -482,9 +503,15 @@ fn quoted(card: &LibraryCard, pictures: &Pictures, t: &InklingTokens, k: &Kit) -
             .radius(8.0)
             .border(1.0, t.border)
             .children(who.map(|who| {
-                text(who)
-                    .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.0))
-                    .color(t.ink_strong)
+                row()
+                    .items_center()
+                    .gap(4.0)
+                    .child(
+                        text(who)
+                            .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.0))
+                            .color(t.ink_strong),
+                    )
+                    .children(verified_mark(Some(quote), t))
             }))
             .child(
                 text(excerpt(said("text")?))

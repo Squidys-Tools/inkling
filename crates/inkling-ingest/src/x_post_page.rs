@@ -36,6 +36,8 @@ pub struct XPostPage {
     pub avatar: Option<String>,
     /// Businesses have square profile pictures, and everyone else round ones.
     pub square_avatar: bool,
+    /// How X says the author is verified: `blue`, `business` or `government`.
+    pub verified: Option<&'static str>,
     /// The handle of the account the post replies to.
     pub reply_to: Option<String>,
     pub link: Option<XLink>,
@@ -58,6 +60,7 @@ pub struct XLink {
 pub struct XQuote {
     pub author_name: Option<String>,
     pub author_handle: Option<String>,
+    pub verified: Option<&'static str>,
     pub text: String,
     pub pictures: Vec<XPicture>,
 }
@@ -124,6 +127,9 @@ pub fn read_x_post_page(html: &str, id: &str) -> XPostPage {
             .unwrap_or_default(),
         avatar: copies.iter().find_map(|post| avatar(post)),
         square_avatar: copies.iter().any(|post| square_avatar(post)),
+        verified: copies
+            .iter()
+            .find_map(|post| verified(&post["core"]["user_results"]["result"])),
         reply_to: copies.iter().find_map(|post| reply_to(post)),
         link: copies.iter().find_map(|post| link(post)),
     }
@@ -196,6 +202,16 @@ fn square_avatar(post: &Value) -> bool {
     [user, post]
         .iter()
         .any(|holder| holder["profile_image_shape"] == "Square")
+}
+
+/// A business or government mark says more than the paid one, so it wins.
+fn verified(user: &Value) -> Option<&'static str> {
+    let held = &user["verification"];
+    match held["verified_type"].as_str() {
+        Some("Business") => Some("business"),
+        Some("Government") => Some("government"),
+        _ => (held["is_blue_verified"] == true).then_some("blue"),
+    }
 }
 
 fn reply_to(post: &Value) -> Option<String> {
@@ -315,6 +331,7 @@ fn quote(post: &Value) -> Option<XQuote> {
             (!text.is_empty()).then(|| XQuote {
                 author_name: named("name"),
                 author_handle: named("screen_name"),
+                verified: verified(&quoted["core"]["user_results"]["result"]),
                 text,
                 pictures: pictures(quoted),
             })
@@ -511,6 +528,7 @@ mod tests {
         assert_eq!(
             read_x_post_page(&page(&post), "101").quote,
             Some(XQuote {
+                verified: None,
                 author_name: Some("Tomas Rey".to_owned()),
                 author_handle: Some("tomas_rey".to_owned()),
                 text: "Tides & mist example.org/tides".to_owned(),
@@ -540,6 +558,21 @@ mod tests {
             read_x_post_page(&page(&post), "101").poll,
             [choice("Spring", 30), choice("Neap", 0)]
         );
+    }
+
+    #[test]
+    fn a_post_says_how_its_author_is_verified() {
+        let read = |held: Value| {
+            let mut post = tweet("101", &[]);
+            post["core"] = json!({ "user_results": { "result": { "verification": held } } });
+            read_x_post_page(&page(&post), "101").verified
+        };
+        assert_eq!(read(json!({ "is_blue_verified": true })), Some("blue"));
+        assert_eq!(
+            read(json!({ "verified_type": "Government", "is_blue_verified": true })),
+            Some("government")
+        );
+        assert_eq!(read(json!({ "is_blue_verified": false })), None);
     }
 
     #[test]

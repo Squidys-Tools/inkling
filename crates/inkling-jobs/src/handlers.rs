@@ -374,10 +374,16 @@ fn add_post_extras(social: &mut Map<String, Value>, page: &inkling_ingest::XPost
             "authorHandle": quote.author_handle,
             "text": quote.text,
         });
+        if let Some(verified) = quote.verified {
+            kept["verified"] = verified.into();
+        }
         if let Some(pictures) = pictures {
             kept["media"] = pictures;
         }
         social.insert("quote".to_owned(), kept);
+    }
+    if let Some(verified) = page.verified {
+        social.insert("verified".to_owned(), verified.into());
     }
     if page.square_avatar {
         social.insert("squareAvatar".to_owned(), true.into());
@@ -948,6 +954,7 @@ mod tests {
 
         let page = inkling_ingest::XPostPage {
             quote: Some(inkling_ingest::XQuote {
+                verified: None,
                 author_name: Some("Tomas Rey".to_owned()),
                 author_handle: Some("tomas_rey".to_owned()),
                 text: "Herons at the weir".to_owned(),
@@ -1016,6 +1023,7 @@ mod tests {
                 picture(inkling_ingest::XPictureKind::Gif, "c.png"),
             ],
             quote: Some(inkling_ingest::XQuote {
+                verified: None,
                 author_name: None,
                 author_handle: None,
                 text: "Weir".to_owned(),
