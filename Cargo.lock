@@ -3124,6 +3124,7 @@ version = "0.3.0"
 dependencies = [
  "chrono",
  "inkling-app-state",
+ "inkling-core",
  "inkling-layout-wasm",
  "inkling-protocol",
  "inkling-rune-kit",

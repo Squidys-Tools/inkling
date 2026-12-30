@@ -1,5 +1,6 @@
 //! Editorial card renderers for all 9 Inkling item kinds plus the quiet inline Add Tile.
 
+mod date;
 mod editorial;
 mod media;
 mod picture;
@@ -83,7 +84,7 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
     } else {
         BANNER_HEIGHT
     };
-    (base + banner).clamp(132.0, 500.0)
+    (base + banner).clamp(132.0, 500.0) + date::DATE_LINE_HEIGHT
 }
 
 /// As much of a long quote as a card shows.
@@ -193,7 +194,10 @@ pub fn library_card_el(
         );
     }
 
-    shell.children(banner(card, kind, pictures, k)).child(body)
+    shell
+        .children(banner(card, kind, pictures, k))
+        .child(body)
+        .child(date::date_line(card, k))
 }
 
 /// The kinds whose body draws the picture, so no banner goes above it.

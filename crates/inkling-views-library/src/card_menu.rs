@@ -1,6 +1,6 @@
 //! The right-click menu on a card: open it, follow it out, file it in Piles, or throw it away.
 
-use inkling_app_state::{CardMenu, InklingApp, Route, ToastNotice};
+use inkling_app_state::{CardMenu, DeleteTarget, InklingApp, Route, ToastNotice};
 use inkling_protocol::{LibraryCard, SpaceKind};
 use rune::{El, Tx, el};
 use rune_kit::{Kit, Menu, MenuItem, context_menu};
@@ -78,6 +78,19 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
                 app.set_items_archived(&ids, !archived);
             }),
     );
+    if let [only] = cards.as_slice()
+        && only.archived
+    {
+        let id = only.id.clone();
+        built = built.item(
+            item("Delete permanently", "card-menu-delete")
+                .danger(true)
+                .on_select(move |app: &mut InklingApp| {
+                    app.card_menu = None;
+                    app.ask_to_delete(DeleteTarget::Item(id.clone()));
+                }),
+        );
+    }
 
     Some(built.build(k, layer))
 }
