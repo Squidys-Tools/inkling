@@ -11,8 +11,12 @@ use crate::backup::{
 };
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
+use inkling_db::entities::item;
 use inkling_protocol::{ImportReport, ItemKind, job_kind};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, QueryResult, Statement};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, QueryFilter,
+    QueryResult, QuerySelect, Statement,
+};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -125,6 +129,54 @@ fn current_kind(stored: &str) -> ItemKind {
     }
 }
 
+/// The card the earlier app showed for a link it stored as a plain one: a post on X, told
+/// by the details kept with it, or a video, told by its address.
+fn link_kind(source_url: Option<&str>, metadata: &Map<String, Value>) -> Option<ItemKind> {
+    if let Some(social) = metadata.get("social") {
+        let kept = |key: &str| social[key].as_str().is_some_and(|value| !value.is_empty());
+        if social["provider"] == "x" && kept("postUrl") && kept("postId") {
+            return Some(ItemKind::Post);
+        }
+    }
+    let address = url::Url::parse(source_url?).ok()?;
+    (inkling_ingest::classify_url(&address) == ItemKind::Video).then_some(ItemKind::Video)
+}
+
+/// Gives every link that was brought over as a plain article the card [`link_kind`] finds
+/// for it. Only the kind changes, so it is safe to run again.
+pub(crate) async fn restore_link_kinds(db: &LibraryDb) -> Result<(), SyncError> {
+    let links: Vec<(String, Option<String>, String)> = item::Entity::find()
+        .select_only()
+        .columns([
+            item::Column::Id,
+            item::Column::SourceUrl,
+            item::Column::Metadata,
+        ])
+        .filter(item::Column::Kind.eq(ItemKind::Article.as_str()))
+        .filter(item::Column::SourceUrl.is_not_null())
+        .into_tuple()
+        .all(db.conn())
+        .await?;
+    for (id, source_url, metadata) in links {
+        let metadata = serde_json::from_str(&metadata).unwrap_or_default();
+        if let Some(kind) = link_kind(source_url.as_deref(), &metadata) {
+            db.set_link_kind(&id, kind).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Repairs, once, a library that an earlier release brought posts and videos into as
+/// plain articles.
+pub async fn repair_earlier_link_kinds(db: &LibraryDb) -> Result<(), SyncError> {
+    const DONE: &str = "repaired:earlier-link-kinds";
+    if db.get_setting(DONE).await?.is_none() {
+        restore_link_kinds(db).await?;
+        db.set_setting(DONE, "1").await?;
+    }
+    Ok(())
+}
+
 /// Moves an earlier item's metadata to the names this app reads. The saved page was
 /// `html`; it is sanitized again on the way in, like any fetched HTML.
 fn current_metadata(metadata: &mut Map<String, Value>, source_url: Option<&str>) {
@@ -162,7 +214,7 @@ fn words(kind: ItemKind, metadata: &Map<String, Value>, description: Option<&str
 }
 
 fn item(row: &QueryResult) -> ExportedItem {
-    let kind = current_kind(&text(row, "kind").unwrap_or_default());
+    let mut kind = current_kind(&text(row, "kind").unwrap_or_default());
     let source_url = text(row, "source_url").filter(|raw| {
         url::Url::parse(raw).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
     });
@@ -172,6 +224,9 @@ fn item(row: &QueryResult) -> ExportedItem {
     let metadata = match serde_json::from_str::<Map<String, Value>>(&raw_metadata) {
         Ok(mut metadata) => {
             current_metadata(&mut metadata, source_url.as_deref());
+            if kind == ItemKind::Article {
+                kind = link_kind(source_url.as_deref(), &metadata).unwrap_or(kind);
+            }
             // What the earlier app matched a file by, so that it is not saved twice.
             if let Some(hash) = text(row, "content_hash") {
                 metadata
@@ -329,7 +384,7 @@ async fn read(conn: &DatabaseConnection) -> Result<ExportManifest, SyncError> {
 mod tests {
     use super::*;
     use crate::{export_library, import_library};
-    use sea_orm::{ConnectOptions, Database};
+    use sea_orm::{ConnectOptions, Database, QueryOrder};
     use std::fs;
     use tempfile::{TempDir, tempdir};
 
@@ -532,5 +587,56 @@ mod tests {
             count(&restored, "SELECT COUNT(*) AS n FROM space_items").await,
             2
         );
+    }
+
+    async fn kinds(db: &LibraryDb) -> Vec<(String, String)> {
+        item::Entity::find()
+            .select_only()
+            .columns([item::Column::Id, item::Column::Kind])
+            .filter(item::Column::Id.is_in(["article", "post", "video"]))
+            .order_by_asc(item::Column::Id)
+            .into_tuple()
+            .all(db.conn())
+            .await
+            .expect("kinds")
+    }
+
+    /// The earlier app stored a post on X, a video page and an article all as `url`, and
+    /// told them apart when it drew them.
+    #[tokio::test]
+    async fn saved_posts_and_videos_arrive_with_their_own_cards() {
+        let folder = earlier_folder().await;
+        let database = folder.path().join(EARLIER_DATABASE);
+        let conn = Database::connect(format!("sqlite://{}", database.display()))
+            .await
+            .expect("open");
+        conn.execute_unprepared(
+            r#"INSERT INTO items (id, kind, title, source_url, metadata, created_at, updated_at)
+               VALUES
+               ('post', 'url', 'A post', 'https://x.com/nasa/status/1',
+                '{"social":{"provider":"x","postUrl":"https://x.com/nasa/status/1","postId":"1"}}',
+                1, 1),
+               ('video', 'url', 'A video', 'https://youtu.be/dQw4w9WgXcQ', '{}', 1, 1),
+               ('article', 'url', 'An article', 'https://example.com/a', '{}', 1, 1)"#,
+        )
+        .await
+        .expect("links");
+        conn.close().await.expect("close");
+        let expected = [("article", "Article"), ("post", "Post"), ("video", "Video")]
+            .map(|(id, kind)| (id.to_owned(), kind.to_owned()));
+
+        let (_root, db, paths) = new_library().await;
+        adopt_earlier_library(&db, &paths, folder.path(), |_| true)
+            .await
+            .expect("adopt");
+        assert_eq!(kinds(&db).await, expected);
+
+        // What an earlier release left behind is put right on the next launch.
+        db.conn()
+            .execute_unprepared("UPDATE items SET kind = 'Article'")
+            .await
+            .expect("as it was brought over");
+        repair_earlier_link_kinds(&db).await.expect("repair");
+        assert_eq!(kinds(&db).await, expected);
     }
 }

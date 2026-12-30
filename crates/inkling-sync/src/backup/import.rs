@@ -6,7 +6,7 @@ use super::manifest::{
     sort_exported_spaces, validate_manifest_safety,
 };
 use crate::SyncError;
-use crate::earlier::{EARLIER_DATABASE, read_earlier_library};
+use crate::earlier::{EARLIER_DATABASE, read_earlier_library, restore_link_kinds};
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_db::entities::{item, space, space_exclusion, space_item};
@@ -47,14 +47,17 @@ pub async fn import_library(
         Ok(_) => return Err(SyncError::InvalidArchive(NOT_AN_EXPORT.to_owned())),
         Err(error) => return Err(error),
     };
-    apply(
+    let report = apply(
         db,
         paths,
         &export_directory.join("assets"),
         manifest,
         |_| true,
     )
-    .await
+    .await?;
+    // A backup made by an earlier release can hold posts and videos as plain articles.
+    restore_link_kinds(db).await?;
+    Ok(report)
 }
 
 fn is_regular_file(path: &Path) -> bool {
