@@ -381,7 +381,9 @@ fn shortcut(edit: &mut TextEdit) {
     let typed = edit.text[start..caret].to_owned();
     if block == Block::Paragraph && typed.ends_with(' ') {
         let (kind, words) = block_of(&typed);
-        if kind != Block::Paragraph && words.is_empty() {
+        // A list starts at one, so another number stays the words that were typed.
+        let renumbered = matches!(kind, Block::Numbered(_)) && typed.trim_start() != "1. ";
+        if kind != Block::Paragraph && words.is_empty() && !renumbered {
             edit.set_selection(start, caret);
             edit.insert("");
             edit.set_block(kind);
@@ -517,5 +519,6 @@ mod tests {
             assert_eq!(note.markdown(), words);
         }
         assert_eq!(typed("", "2*3*4 and a_b"), "2*3*4 and a_b");
+        assert_eq!(typed("", "1984. A year"), "1984. A year");
     }
 }
