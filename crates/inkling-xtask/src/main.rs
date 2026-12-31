@@ -1,5 +1,5 @@
 //! Centralized workspace automation, packaging, version management, WASM builds,
-//! Vercel marketing site deployment, and native Linux screenshot generation.
+//! Cloudflare Workers marketing site deployment, and native Linux screenshot generation.
 
 #![forbid(unsafe_code)]
 
@@ -49,7 +49,7 @@ enum Command {
         #[arg(long, env = "OUT_DIR")]
         out_dir: Option<PathBuf>,
     },
-    /// Deploy the prebuilt marketing site to Vercel (preview or production).
+    /// Deploy the prebuilt marketing site to Cloudflare Workers (preview or production).
     SiteDeploy {
         /// Deployment target environment.
         #[arg(value_enum)]
@@ -88,6 +88,7 @@ enum PackagePlatform {
 enum DeployTarget {
     Preview,
     Production,
+    Cleanup,
 }
 
 #[derive(Debug, thiserror::Error)]
