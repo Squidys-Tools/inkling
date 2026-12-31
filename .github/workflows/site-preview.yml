@@ -101,9 +101,6 @@ jobs:
     environment:
       name: site-staging
     steps:
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.5.0"
       - name: Delete preview Cloudflare Worker and update PR comment
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -111,17 +108,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          WRANGLER_HIDE_BANNER: "true"
         run: |
           set -euo pipefail
           WORKER="inkling-site-pr-${PR_NUMBER}"
-          set +e
-          OUT="$(bunx wrangler@4.177.0 delete --name "${WORKER}" --force 2>&1)"
-          RC=$?
-          set -e
-          printf '%s\n' "$OUT"
-          if [ "$RC" -ne 0 ] && ! printf '%s' "$OUT" | grep -qiE 'not found|10007'; then
-            exit "$RC"
+          RESP="$(curl -sS -w '\n%{http_code}' -X DELETE \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${WORKER}?force=true")"
+          CODE="$(printf '%s\n' "$RESP" | tail -n 1)"
+          BODY="$(printf '%s\n' "$RESP" | sed '$d')"
+          printf 'DELETE %s -> HTTP %s\n%s\n' "${WORKER}" "${CODE}" "${BODY}"
+          if [ "${CODE}" != "200" ] && [ "${CODE}" != "404" ]; then
+            exit 1
           fi
           COMMENT_ID="$(gh api "/repos/${GH_REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
             --jq '.[] | select(.body | contains("<!-- inkling-site-preview -->")) | .id' | head -n 1 || true)"

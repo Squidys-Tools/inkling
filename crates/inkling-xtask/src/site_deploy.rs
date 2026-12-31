@@ -173,31 +173,24 @@ fn deploy_preview(root: &Path, pr_number: u64) -> Result<String, TaskError> {
     extract_preview_url(&format!("{stdout}\n{stderr}"), &worker_name)
 }
 
-fn delete_preview_worker(root: &Path, worker_name: &str) -> Result<bool, TaskError> {
-    let _token = require_env("CLOUDFLARE_API_TOKEN")?;
-    let _account_id = require_env("CLOUDFLARE_ACCOUNT_ID")?;
-
-    let output = Command::new("bunx")
-        .current_dir(root)
-        .env("WRANGLER_HIDE_BANNER", "true")
-        .args([WRANGLER_CLI_PKG, "delete", "--name", worker_name, "--force"])
-        .output()?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    print!("{stdout}");
-    if !stderr.is_empty() {
-        eprint!("{stderr}");
-    }
-    if output.status.success() {
+fn delete_preview_worker(_root: &Path, worker_name: &str) -> Result<bool, TaskError> {
+    let token = require_env("CLOUDFLARE_API_TOKEN")?;
+    let account_id = require_env("CLOUDFLARE_ACCOUNT_ID")?;
+    let client = Client::builder().user_agent("inkling-xtask").build()?;
+    let url = format!(
+        "https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/scripts/{worker_name}?force=true"
+    );
+    let resp = client.delete(&url).bearer_auth(&token).send()?;
+    let status = resp.status();
+    let body = resp.text()?;
+    if status.is_success() {
         return Ok(true);
     }
-    let combined = format!("{stdout}\n{stderr}").to_ascii_lowercase();
-    if combined.contains("not found") || combined.contains("10007") {
+    if status == reqwest::StatusCode::NOT_FOUND {
         return Ok(false);
     }
     Err(TaskError::Message(format!(
-        "wrangler delete {worker_name} exited with status {}",
-        output.status
+        "Cloudflare DELETE {worker_name} failed ({status}): {body}"
     )))
 }
 
