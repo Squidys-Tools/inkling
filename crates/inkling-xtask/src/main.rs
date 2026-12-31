@@ -88,6 +88,7 @@ enum PackagePlatform {
 enum DeployTarget {
     Preview,
     Production,
+    Cleanup,
 }
 
 #[derive(Debug, thiserror::Error)]

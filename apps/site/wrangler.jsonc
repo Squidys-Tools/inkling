@@ -3,7 +3,8 @@
   "name": "inkling-site",
   "main": "worker.ts",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "observability": {
     "enabled": true,
   },
@@ -18,4 +19,10 @@
     { "pattern": "getinkling.dev", "custom_domain": true },
     { "pattern": "www.getinkling.dev", "custom_domain": true },
   ],
+  "env": {
+    "preview": {
+      "workers_dev": true,
+      "routes": [],
+    },
+  },
 }

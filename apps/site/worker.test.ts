@@ -65,5 +65,15 @@ describe("inkling-site Cloudflare Worker", () => {
     const page = await worker.fetch(new Request("https://getinkling.dev/download"), fakeEnv);
     expect(page.headers.get("Cache-Control")).toBeNull();
     expect(page.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    expect(page.headers.get("X-Robots-Tag")).toBeNull();
+  });
+
+  test("stamps X-Robots-Tag noindex on *.workers.dev preview deployments", async () => {
+    const preview = await worker.fetch(
+      new Request("https://inkling-site-pr-1634.d5c.workers.dev/"),
+      fakeEnv,
+    );
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 });

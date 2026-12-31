@@ -1,4 +1,4 @@
-//! Prebuilt Cloudflare Workers Static Assets deployment and GitHub PR preview commenting for the marketing site.
+//! Prebuilt Cloudflare Workers Static Assets deployment, per-PR preview Workers, and cleanup.
 
 use std::fs;
 use std::io::Write as _;
@@ -15,13 +15,19 @@ const PREVIEW_MARKER: &str = "<!-- inkling-site-preview -->";
 const WRANGLER_CLI_PKG: &str = "wrangler@4.177.0";
 const WRANGLER_CONFIG: &str = "apps/site/wrangler.jsonc";
 
+pub(crate) fn preview_worker_name(pr_number: u64) -> String {
+    format!("inkling-site-pr-{pr_number}")
+}
+
 pub(crate) fn run(root: &Path, target: DeployTarget) -> Result<(), TaskError> {
-    let dist_client = root.join("apps/site/dist/client");
-    if !dist_client.join("index.html").is_file() {
-        return Err(TaskError::Message(format!(
-            "prebuilt site output missing at {}; run `bun run build:site` first",
-            dist_client.display()
-        )));
+    if matches!(target, DeployTarget::Production | DeployTarget::Preview) {
+        let dist_client = root.join("apps/site/dist/client");
+        if !dist_client.join("index.html").is_file() {
+            return Err(TaskError::Message(format!(
+                "prebuilt site output missing at {}; run `bun run build:site` first",
+                dist_client.display()
+            )));
+        }
     }
 
     match target {
@@ -49,11 +55,34 @@ pub(crate) fn run(root: &Path, target: DeployTarget) -> Result<(), TaskError> {
             );
             upsert_pr_comment(pr_number, PREVIEW_MARKER, &body)
         }
+        DeployTarget::Cleanup => {
+            let pr_number: u64 = require_env("PR_NUMBER")?
+                .parse()
+                .map_err(|_| TaskError::Message("PR_NUMBER must be an integer".to_owned()))?;
+            let worker_name = preview_worker_name(pr_number);
+            let deleted = delete_preview_worker(root, &worker_name)?;
+            if deleted {
+                append_summary(&format!(
+                    "### Marketing site preview cleanup\n\nDeleted Cloudflare Worker `{worker_name}`."
+                ))?;
+                update_existing_pr_comment(
+                    pr_number,
+                    PREVIEW_MARKER,
+                    &format!(
+                        "### Marketing site preview\n\nPreview environment `{worker_name}` was removed when this pull request closed."
+                    ),
+                )?;
+            }
+            Ok(())
+        }
     }
 }
 
-/// Extracts the single `https://*.workers.dev` preview URL emitted by `wrangler versions upload`.
-pub(crate) fn extract_preview_url(output: &str) -> Result<String, TaskError> {
+/// Extracts the single `https://*.workers.dev` URL emitted by `wrangler deploy --env preview`.
+pub(crate) fn extract_preview_url(
+    output: &str,
+    expected_prefix: &str,
+) -> Result<String, TaskError> {
     let mut urls: Vec<String> = Vec::new();
     for line in output.lines() {
         for token in line.split_whitespace() {
@@ -71,8 +100,11 @@ pub(crate) fn extract_preview_url(output: &str) -> Result<String, TaskError> {
             }
         }
     }
-    if let Some(alias_url) = urls.iter().find(|u| u.contains("pr-")) {
-        return Ok(alias_url.clone());
+    if let Some(matched) = urls
+        .iter()
+        .find(|u| u.starts_with(&format!("https://{expected_prefix}.")))
+    {
+        return Ok(matched.clone());
     }
     if urls.len() == 1 {
         return Ok(urls.remove(0));
@@ -111,18 +143,19 @@ fn deploy_preview(root: &Path, pr_number: u64) -> Result<String, TaskError> {
     let _token = require_env("CLOUDFLARE_API_TOKEN")?;
     let _account_id = require_env("CLOUDFLARE_ACCOUNT_ID")?;
 
-    let alias = format!("pr-{pr_number}");
+    let worker_name = preview_worker_name(pr_number);
     let output = Command::new("bunx")
         .current_dir(root)
         .env("WRANGLER_HIDE_BANNER", "true")
         .args([
             WRANGLER_CLI_PKG,
-            "versions",
-            "upload",
+            "deploy",
             "--config",
             WRANGLER_CONFIG,
-            "--preview-alias",
-            &alias,
+            "--env",
+            "preview",
+            "--name",
+            &worker_name,
         ])
         .output()?;
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -133,28 +166,57 @@ fn deploy_preview(root: &Path, pr_number: u64) -> Result<String, TaskError> {
     }
     if !output.status.success() {
         return Err(TaskError::Message(format!(
-            "wrangler versions upload exited with status {}",
+            "wrangler preview deploy exited with status {}",
             output.status
         )));
     }
-    extract_preview_url(&format!("{stdout}\n{stderr}"))
+    extract_preview_url(&format!("{stdout}\n{stderr}"), &worker_name)
 }
 
-fn upsert_pr_comment(pr: u64, marker: &str, body: &str) -> Result<(), TaskError> {
-    let token = require_env("GH_TOKEN")?;
-    let repo = require_env("GH_REPO")?;
-    let client = Client::builder().user_agent("inkling-xtask").build()?;
-    let api_base = format!("https://api.github.com/repos/{repo}");
+fn delete_preview_worker(root: &Path, worker_name: &str) -> Result<bool, TaskError> {
+    let _token = require_env("CLOUDFLARE_API_TOKEN")?;
+    let _account_id = require_env("CLOUDFLARE_ACCOUNT_ID")?;
 
+    let output = Command::new("bunx")
+        .current_dir(root)
+        .env("WRANGLER_HIDE_BANNER", "true")
+        .args([WRANGLER_CLI_PKG, "delete", "--name", worker_name, "--force"])
+        .output()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    print!("{stdout}");
+    if !stderr.is_empty() {
+        eprint!("{stderr}");
+    }
+    if output.status.success() {
+        return Ok(true);
+    }
+    let combined = format!("{stdout}\n{stderr}").to_ascii_lowercase();
+    if combined.contains("not found") || combined.contains("10007") {
+        return Ok(false);
+    }
+    Err(TaskError::Message(format!(
+        "wrangler delete {worker_name} exited with status {}",
+        output.status
+    )))
+}
+
+fn find_pr_comment_id(
+    client: &Client,
+    api_base: &str,
+    token: &str,
+    pr: u64,
+    marker: &str,
+) -> Result<Option<u64>, TaskError> {
     let comments: Vec<Value> = client
         .get(format!("{api_base}/issues/{pr}/comments?per_page=100"))
-        .bearer_auth(&token)
+        .bearer_auth(token)
         .header("Accept", "application/vnd.github+json")
         .send()?
         .error_for_status()?
         .json()?;
 
-    let existing_id = comments.iter().find_map(|c| {
+    Ok(comments.iter().find_map(|c| {
         let matches = c
             .get("body")
             .and_then(Value::as_str)
@@ -162,7 +224,15 @@ fn upsert_pr_comment(pr: u64, marker: &str, body: &str) -> Result<(), TaskError>
         matches
             .then(|| c.get("id").and_then(Value::as_u64))
             .flatten()
-    });
+    }))
+}
+
+fn upsert_pr_comment(pr: u64, marker: &str, body: &str) -> Result<(), TaskError> {
+    let token = require_env("GH_TOKEN")?;
+    let repo = require_env("GH_REPO")?;
+    let client = Client::builder().user_agent("inkling-xtask").build()?;
+    let api_base = format!("https://api.github.com/repos/{repo}");
+    let existing_id = find_pr_comment_id(&client, &api_base, &token, pr, marker)?;
 
     let payload = json!({ "body": format!("{marker}\n{body}") });
     if let Some(comment_id) = existing_id {
@@ -182,6 +252,24 @@ fn upsert_pr_comment(pr: u64, marker: &str, body: &str) -> Result<(), TaskError>
             .send()?
             .error_for_status()?;
     }
+    Ok(())
+}
+
+fn update_existing_pr_comment(pr: u64, marker: &str, body: &str) -> Result<(), TaskError> {
+    let token = require_env("GH_TOKEN")?;
+    let repo = require_env("GH_REPO")?;
+    let client = Client::builder().user_agent("inkling-xtask").build()?;
+    let api_base = format!("https://api.github.com/repos/{repo}");
+    let Some(comment_id) = find_pr_comment_id(&client, &api_base, &token, pr, marker)? else {
+        return Ok(());
+    };
+    client
+        .patch(format!("{api_base}/issues/comments/{comment_id}"))
+        .bearer_auth(&token)
+        .header("Accept", "application/vnd.github+json")
+        .json(&json!({ "body": format!("{marker}\n{body}") }))
+        .send()?
+        .error_for_status()?;
     Ok(())
 }
 
@@ -208,25 +296,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extracts_cloudflare_workers_preview_url() {
-        let out = "\
-Worker Version ID: 12345678-1234-1234-1234-1234567890ab
-Version Preview URL: https://12345678-inkling-site.d5c.workers.dev
-Version Preview Alias URL: https://pr-42-inkling-site.d5c.workers.dev
-";
-        assert_eq!(
-            extract_preview_url(out).expect("preview url"),
-            "https://pr-42-inkling-site.d5c.workers.dev"
-        );
-        assert!(extract_preview_url("no preview url here").is_err());
+    fn builds_deterministic_preview_worker_name() {
+        assert_eq!(preview_worker_name(1634), "inkling-site-pr-1634");
     }
 
     #[test]
-    fn extracts_single_workers_dev_url_without_alias() {
-        let out = "Version Preview URL: https://abc123-inkling-site.d5c.workers.dev\n";
+    fn extracts_cloudflare_workers_preview_url() {
+        let out = "\
+Uploaded inkling-site-pr-42 (1.23 sec)
+Deployed inkling-site-pr-42 triggers (0.45 sec)
+  https://inkling-site-pr-42.d5c.workers.dev
+Current Version ID: 12345678-1234-1234-1234-1234567890ab
+";
         assert_eq!(
-            extract_preview_url(out).expect("preview url"),
-            "https://abc123-inkling-site.d5c.workers.dev"
+            extract_preview_url(out, "inkling-site-pr-42").expect("preview url"),
+            "https://inkling-site-pr-42.d5c.workers.dev"
         );
+        assert!(extract_preview_url("no preview url here", "inkling-site-pr-42").is_err());
     }
 }

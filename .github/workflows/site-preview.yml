@@ -1,0 +1,159 @@
+name: Site preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+    paths:
+      - "apps/site/**"
+      - "assets/icons/**"
+      - "assets/screenshots/**"
+      - "packages/inkling-ui/**"
+      - "packages/inkling-library-core/**"
+      - "packages/inkling-editor/**"
+      - "packages/inkling-media/**"
+      - "packages/inkling-rpc/**"
+      - "packages/inkling-bom/**"
+      - "packages/inkling-wasm/**"
+      - "crates/inkling-*-wasm/**"
+      - "crates/inkling-app-state/**"
+      - "crates/inkling-rune-kit/**"
+      - "crates/inkling-views-library/**"
+      - "crates/inkling-views-shell/**"
+      - "crates/inkling-xtask/**"
+      - "package.json"
+      - "bun.lock"
+      - "bunfig.toml"
+      - "tsconfig.base.json"
+      - ".bun-version"
+      - ".github/workflows/site-preview.yml"
+
+permissions: {}
+
+concurrency:
+  group: site-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Deploy PR preview
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: site-staging
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Cache Bun packages and site media transforms
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules/.cache/inkling-site-media
+          key: v1-web-${{ runner.os }}-${{ hashFiles('bun.lock', '.bun-version', 'apps/site/src/media/**', 'assets/screenshots/**') }}
+          restore-keys: |
+            v1-web-${{ runner.os }}-
+      - name: Cache prebuilt Rust/WASM artifacts
+        id: wasm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages/inkling-wasm/wasm
+            packages/inkling-wasm/demo
+          key: v1-wasm-out-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/inkling-*-wasm/**', 'crates/inkling-wasm-abi/**', 'crates/inkling-app-state/**', 'crates/inkling-rune-kit/**', 'crates/inkling-views-library/**', 'crates/inkling-views-shell/**', 'crates/inkling-core/**', 'crates/inkling-protocol/**', 'crates/inkling-bookmarks/**', 'crates/inkling-bom/**', 'apps/site/src/media/things/**') }}
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: wasm32-unknown-unknown
+          shared-key: ci-wasm
+          save-if: "false"
+      - name: Install wasm-bindgen-cli
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: wasm-bindgen-cli@0.2.131
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - if: steps.wasm-cache.outputs.cache-hit != 'true'
+        run: cargo run --profile ci -p inkling-xtask -- build-wasm
+      - run: bun run build:site
+      - id: deploy
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::notice::Skipping PR preview deploy: CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID not yet configured in site-staging."
+            exit 0
+          fi
+          OUT="$(cargo run --profile ci -p inkling-xtask -- site-deploy preview)"
+          printf '%s\n' "$OUT"
+          URL="$(printf '%s\n' "$OUT" | grep -Eo 'https://inkling-site-pr-[0-9]+\.[a-z0-9-]+\.workers\.dev' | head -n 1 || true)"
+          if [ -n "$URL" ]; then
+            echo "url=$URL" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  cleanup:
+    name: Delete PR preview Worker
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: site-staging
+    steps:
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+      - name: Delete preview Cloudflare Worker and update PR comment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          WRANGLER_HIDE_BANNER: "true"
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::notice::Skipping PR preview cleanup: CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID not yet configured in site-staging."
+            exit 0
+          fi
+          WORKER="inkling-site-pr-${PR_NUMBER}"
+          set +e
+          OUT="$(bunx wrangler@4.177.0 delete --name "${WORKER}" --force 2>&1)"
+          RC=$?
+          set -e
+          printf '%s\n' "$OUT"
+          if [ "$RC" -ne 0 ] && ! printf '%s' "$OUT" | grep -qiE 'not found|10007'; then
+            exit "$RC"
+          fi
+          COMMENT_ID="$(gh api "/repos/${GH_REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
+            --jq '.[] | select(.body | contains("<!-- inkling-site-preview -->")) | .id' | head -n 1 || true)"
+          if [ -n "$COMMENT_ID" ]; then
+            gh api -X PATCH "/repos/${GH_REPO}/issues/comments/${COMMENT_ID}" \
+              -f body="<!-- inkling-site-preview -->
+          ### Marketing site preview
+
+          Preview environment \`${WORKER}\` was deleted when this pull request closed." >/dev/null
+          fi
