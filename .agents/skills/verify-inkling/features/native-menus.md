@@ -23,11 +23,13 @@ help.shortcuts help.licenses
 
 Built but not triggerable through MCP today include `file.new-untitled`, `file.save`, `file.screenshot`, `file.new-space`, `file.export`, `edit.command-palette`, `edit.select-all`, `edit.clear-selection`, `edit.restore-all-trash`, `view.zoom-in`, `view.zoom-out`, `view.zoom-reset`, `view.high-contrast`, and Dock IDs.
 
+In free-form MCP, `qa_trigger_menu edit.find` does not focus the search field: typing immediately afterward does not change the search query. Ctrl/Cmd+K does focus it through the keymap. Treat the menu Find action as a product suspect, not as proven. Source shows the same missing text-focus handoff in the native Command Palette menu callback, while Ctrl/Cmd+Shift+P in the keymap does focus the input. MCP cannot dispatch `edit.command-palette`, so leave that native-menu path unverified rather than calling it proven.
+
 ## Prove it live
 
 1. In fixture `demo`, trigger `app.settings` and inspect Settings opens.
 2. Trigger `file.new-note` and inspect Capture opens on Note; close it.
-3. Trigger `edit.find` and inspect search focus/navigation behavior.
+3. Trigger `edit.find` and record the current focus behavior explicitly; do not treat it as correct merely because the action returns success. Compare it with Ctrl/Cmd+K when diagnosing the suspect handoff.
 4. Trigger `view.everything`, `view.shuffle`, `view.trash`, `view.sidebar`, and `view.inspector`; inspect route or pane state each time.
 5. Trigger `view.theme-dark` and `view.theme-light` and inspect `qa_inspect_state` theme plus visual PNG.
 6. Trigger `help.shortcuts` and `help.licenses`; inspect the modal or settings pane.
@@ -37,7 +39,7 @@ For real native-menu proof, use a manual host run in a disposable environment an
 
 ## Automated coverage
 
-- `inkling-qa run`: `stress_180_cards_and_native_menus` checks representative menu metadata and several QA-triggerable actions. It does not prove every native item or OS dispatch.
+- `inkling-qa run`: `stress_180_cards_and_native_menus` checks representative IDs/groups in the 17-entry `MENU_DESCRIPTORS` audit subset plus platform shortcut formatting. It neither checks every entry nor dispatches menu actions.
 - `cargo test -p inkling-views-shell` includes menu construction smoke coverage.
 - Keyboard-map tests and feature-specific Runtime tests cover the equivalent shortcuts/actions where they exist.
 - Static scene `shortcuts` covers the shortcuts sheet, not native menu rendering.

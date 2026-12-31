@@ -17,7 +17,7 @@ Left and Right step to previous and next items in the underlying visible list ou
 
 - Click a card or press Enter on the focused card.
 - Controls: `detail-back-btn`, `detail-prev-btn`, `detail-next-btn`, `detail-reader-toggle`, `detail-save-btn`, `detail-archive-btn`, `detail-delete-forever-btn`.
-- Editor fields are covered by [edit-note](./edit-note.md); Inspector contents by [item-reading](./item-reading.md), [item-note](./item-note.md), and [item-similar](./item-similar.md).
+- Editor fields are covered by [edit-note](./edit-note.md); reading stages by [item-reader](./item-reader.md), [item-saved-page](./item-saved-page.md), [image-viewer](./image-viewer.md), [video-player](./video-player.md), and [pdf-viewer](./pdf-viewer.md); Inspector contents by [item-reading](./item-reading.md), [item-note](./item-note.md), and [item-similar](./item-similar.md).
 
 ## Prove it live
 
@@ -30,16 +30,20 @@ Use fixture `demo` for navigation and static scenes plus focused tests for media
 5. Click Back or press Escape/Ctrl/Cmd+W; inspect return to the prior grid scope.
 6. For Trash behavior, use the disposable fixture: click `detail-archive-btn`, inspect detail closes and the toast offers Undo, then restore from Trash.
 7. Snapshot and audit detail in dark and light themes. Static scenes `detail-article` and `detail-note` prove the two principal reading layouts; `site-pdf` proves a preloaded sample PDF stage.
+8. Do not navigate to a nonsense `item:<id>`: current `open_item` ignores missing IDs, so free-form MCP cannot reach the recovery state that way. If changing that fallback, prove it with a focused Rust Runtime state test and record the coverage gap honestly.
 
 ## Automated coverage
 
 - `cargo test -p inkling-app --test item_keys`: item stepping, Alt history, keyboard Trash, and selection interactions.
+- `cargo test -p inkling-app --test note_page`: nonempty notes open as pages with working to-dos; new empty notes open in the editor.
+- `cargo test -p inkling-app --test picture_colors`: measured picture colors appear in the Inspector.
 - `cargo test -p inkling-app --test side_buttons`: mouse Back and Forward step through opened-item history and eventually leave detail.
 - `cargo test -p inkling-app --test pdf_pages`: PDF pages, thumbnails, zoom, fit, Edit transition, and file release.
 - `cargo test -p inkling-app --test video_stage`: invalid video fallback, Edit transition, and player release.
 - `cargo test -p inkling-app --test picture_zoom`: picture fit/actual-size zoom.
 - `cargo test -p inkling-app --test saved_page`: saved posts, links, videos, PDFs, files, and books open as themselves and can toggle to Edit.
 - `inkling-qa run`: `detail_prev_next_and_related_jump` covers detail stepping and Similar jumps.
+- `cargo test -p inkling-qa --test permanent_delete` covers delete confirmation.
 - Static scenes `detail-article`, `detail-note`, and `site-pdf` cover reading layouts.
 
 ## Left out

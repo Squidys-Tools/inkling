@@ -1,6 +1,6 @@
 # Updates
 
-Settings, Updates shows Stable/Beta channel choice, automatic updates, current status, Check now, download progress, Cancel download, and Restart to update when staged. The sidebar can show an update row. Failed installs warn that the previous update did not apply. Builds that cannot replace themselves direct the user to the download page instead of offering a broken install button.
+Settings, Updates shows Stable/Beta channel choice, automatic updates, current status, Check now, download progress, Cancel download, and Restart to update when staged. The sidebar can show an update row. Failed installs warn that the previous update did not apply. Builds that cannot replace themselves direct the user to the download page instead of offering a broken install button. A nightly packaged by the release workflow carries its own build version for update comparison; the workspace version is only the fallback.
 
 ## User path
 
@@ -18,7 +18,7 @@ Do not contact the real update feed or install over a real app. Free-form MCP pr
 ## Automated coverage
 
 - `cargo test -p inkling-app host::tests::offers_download_then_install_and_a_retry_after_a_failure`: error recovery, download offer, progress, non-installable build copy, missed install warning, and install offer.
-- `cargo test -p inkling-updater`: release selection, checksums, download/staging, channel behavior, and failure recovery.
+- `cargo test -p inkling-updater`: release selection, checksums, download/staging, channel behavior, and failure recovery. There is no dedicated current test that a build-time `INKLING_BUILD_VERSION` reaches the embedded server updater; say so when changing release-version injection.
 - Static scenes `update-available` and `update-downloading` cover status, progress, missed-install warning, and Settings presentation. `stress_180_cards_and_native_menus` does not prove update UI.
 
 ## Left out

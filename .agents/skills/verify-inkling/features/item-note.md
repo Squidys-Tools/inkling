@@ -14,7 +14,7 @@ Typing in `inspector-margin-note` marks detail state dirty, and after typing is 
 
 Use fixture `demo`.
 
-1. Open a non-note item and inspect `inspector-margin-note-section`.
+1. Open a non-note item and inspect `inspector-margin-note-section`. In the interactive demo, image and file rows round-trip as notes, so do not use them for this proof.
 2. Type a unique phrase and do not press Save. In a manually driven session, let at least one second of real time pass before the next inspection; in the bundled batch runner there is no wait step, so use the Runtime test below for exact timing. Do not use `qa_advance_time` for this timer. For live coverage that does not wait, save explicitly or navigate away, then prove the resulting state/search in the next steps.
 3. Return to the grid and search the unique phrase; inspect the item is found.
 4. Reopen the item and inspect the note is still present. Persistence across process restart belongs to the Rust scenario, not this single MCP session.
@@ -25,6 +25,7 @@ Use fixture `demo`.
 ## Automated coverage
 
 - `cargo test -p inkling-app --test unsaved_edits`: margin-note autosave fires after typing settles, not while typing continues, and writing in a sample clears its sample marker.
+- `cargo test -p inkling-app host::tests::what_was_typed_in_an_open_item_survives_quitting` covers quit-time preservation.
 - `cargo test -p inkling-app --test item_edits`: saving only a margin note does not overwrite background-read title/body fields.
 - `inkling-qa run`: `margin_note_search_and_file_filter` proves margin-note text is searchable.
 - `inkling-qa run`: `detail_reader_editor_and_persistence` covers detail persistence.

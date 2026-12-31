@@ -23,6 +23,7 @@ The interactive demo fixture currently turns PDF rows into notes during its SQLi
 - `cargo test -p inkling-app --test pdf_pages`: the authoritative Runtime proof listed above.
 - Static scene `site-pdf`: preloaded real multi-page sample rendering.
 - `cargo test -p inkling-app --test item_keys`: item stepping coverage; keymap source is authoritative for the current bare-arrow PDF exclusion.
+- `cargo test -p inkling-app --test item_text`: extracted PDF/OCR text appears in the Inspector when present.
 - Backend extraction/OCR is separate coverage in `inkling-jobs` and does not prove page rendering.
 
 ## Left out
