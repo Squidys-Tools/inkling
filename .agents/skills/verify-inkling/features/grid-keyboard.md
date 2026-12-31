@@ -1,28 +1,34 @@
 # Grid keyboard browsing
 
-Cards can be browsed from the keyboard. Right/Down move focus forward and Left/Up move it backward through the visible card order. Enter opens the focused card, and Space opens quick preview. Quick preview can open the full detail, trash or restore the item, and close with Escape without losing grid position.
+Cards can be browsed from the keyboard by where they sit in the masonry, not by flat list order. The first arrow key focuses the first visible card. Up and Down stay in the current column and choose the nearest card vertically. Left and Right move to the nearest populated neighboring column and choose the card closest to the current card's vertical middle. Home and End go to the first and last visible cards and scroll them into view.
+
+Enter opens the focused card. Space opens quick preview and Space closes it. Inside quick preview, Left and Right step through the visible cards in order and stop at the ends, Enter opens the previewed item, and closing leaves keyboard focus on the last previewed card. Quick preview can open full detail, trash or restore the item, and close without losing grid position.
+
+Shift with an arrow selects from the starting card through the card reached. Ctrl/Cmd+Arrow keys do not move grid focus; text fields, search, modals, and item/shuffle routes own their own keys.
 
 ## User path
 
-- Click into the grid or use arrow keys when no text field owns input, then use Enter and Space.
-- Quick preview is modal `QuickPreview(<id>)` with Open and Trash/Restore actions; it has no edit, save, or source-action bar.
+- Use arrow keys when the grid route is showing and no text field, search, modal, or command modifier owns input.
+- Quick preview is modal `QuickPreview(<id>)` with `quick-preview-open-btn`, `quick-preview-trash-btn`, `quick-preview-cancel-btn`, and `quick-preview-close-btn`; it has no edit, save, or source-action bar.
 
 ## Prove it live
 
 Use fixture `demo`.
 
-1. Focus a card, press Right/Left/Up/Down, and inspect focus movement in `qa_get_a11y` or visible focus evidence.
-2. Press Space. Inspect quick preview open. Snapshot and audit.
-3. Inspect `quick-preview-open-btn` and `quick-preview-trash-btn`. Press Escape and inspect the modal closed while the grid route remained underneath. There is no preview next/previous control in current source.
-4. Focus a card again and press Enter. Inspect route `Item(<id>)`.
-5. Use narrow and wide viewports when changing visible-order navigation or focus presentation.
+1. Press Right, then Down, Up, Right, and Left. Inspect focus movement in `qa_get_a11y` or visible focus evidence. Do not expect linear visible-order movement when columns have different heights.
+2. Press Home and End and inspect the first/last cards. Use narrow and wide viewports when changing masonry navigation.
+3. Press Space. Inspect quick preview open. Snapshot and audit.
+4. Press Right and Left inside the preview and inspect the previewed item changes, stopping at the first card. Press Space and inspect the modal closed while grid focus remains on the last previewed card.
+5. Reopen preview, press Enter, and inspect route `Item(<id>)`.
+6. For action buttons, click `quick-preview-trash-btn` only in the disposable fixture or use the focused Runtime proof; Escape and `quick-preview-cancel-btn` close without opening detail.
 
 ## Automated coverage
 
+- `cargo test -p inkling-app --test grid_keys`: geometric column/neighbor movement, Home/End scrolling, Enter, Shift+arrow selection, Space preview toggle, and selection reset on a new search/filter.
+- `cargo test -p inkling-app --test quick_preview`: preview stepping in visible order, end stopping, Space close, focus retention, and Enter opening.
 - `inkling-qa run`: `real_bom_and_keyboard_quick_preview` covers one Right-key focus step, Space opening Quick Preview, and Escape closing it. It only audits the preview action buttons; it does not click them.
 - `inkling-qa run`: `detail_prev_next_and_related_jump` covers item stepping after detail is open, not grid focus movement.
-- There is no dedicated current test for the full grid arrow matrix, Enter opening the focused card, narrow-viewport grid focus, or Quick Preview button actions; say so when changing them.
 
 ## Left out
 
-`qa_get_a11y` does not expose screen-reader focus order as a separate artifact. Use keys plus visible PNG evidence, not assumptions. Arrow movement is linear visible-order movement in current source, not geometric masonry navigation.
+`qa_get_a11y` does not expose screen-reader focus order as a separate artifact. Use keys plus visible PNG evidence, not assumptions. Quick Preview action clicks have no broad-suite scenario coverage; drive them live in a disposable fixture when changing them.

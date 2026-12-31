@@ -29,7 +29,7 @@ One runner process owns one MCP server. Starting a second `qa_start_session` in 
 | Fixture | Contents | Use |
 |---|---|---|
 | `empty` | 0 active items, 0 archived items, 0 Spaces, route `Everything` | capture creation, empty states |
-| `demo` | 13 active items, 1 archived item, 4 Spaces | ordinary library workflows |
+| `demo` | 14 active items, 1 archived item, 4 Spaces | ordinary library workflows |
 | `stress` | 180 active notes, 6 Smart Spaces named `Collection 1` through `Collection 6`; every body contains a token `zebra<i>` | scrolling, layout, selection and search volume |
 | `fault` | the demo seed plus the error banner `Background capture service unavailable (simulated QA fault).` | error banner and sad Blot states |
 
@@ -40,13 +40,14 @@ The demo Spaces are one regular Pile, `Design & Craft`, and three Trails: `Readi
 - `Simplicity is about subtracting the obvious and adding the meaningful.`
 - `Arashiyama cherry blossoms, Kyoto`
 - `Timber joinery notes & cedar finish tests`
+- `In Praise of Shadows`
+- `Mara Okafor's post`
 - `The Great Wave off Kanagawa`
 - `The Elements of Typographic Style`
 - `Earthrise over the lunar horizon`
 - `Weekend espresso dialing log`
 - `GPU-Accelerated Vector Rasterization with Analytic Anti-Aliasing`
-- `Dieter Rams on Good Design & Longevity`
-- `@designcraft: The best desktop software respects muscle memory — real OS menus, instant keyboard navigation, and zero webview jank.`
+- `Aurora over the Southern Horizon — ISS Time-Lapse`
 - `studio-floorplan-v4.dxf`
 
 The archived title is `Old conference travel itinerary (2025)`.
@@ -74,9 +75,11 @@ Interactive fixture rows are inserted through SQLite creation APIs. That current
 | `qa_snapshot_png` | CPU-render the live frame to `png_path` and pixel-audit it. The harness creates missing parent directories. |
 | `qa_inspect_state` | Read route, modal, theme, card size, search, filter, visible/selected counts, pane state, toast, error banner, and SQLite active/archived/space counts. |
 | `qa_audit` | Audit the live frame for accessibility, duplicate/key warnings, required-key visibility and overlap. Read severities; warnings can exist in a passing doctor. |
-| `qa_get_a11y` | Dump Rune's web accessibility mirror as compact JSON. Path key `p` ends in element keys; `k` is the semantic item kind, `t` text or label, `g` the HTML tag when present, and `o` the ARIA role when present. |
+| `qa_get_a11y` | Dump Rune's web accessibility mirror as compact JSON. Path key `p` ends in element keys; `k` is the semantic node kind (such as `button`, `text`, or `heading`), `t` text or label, `g` the HTML tag when present, and `o` the ARIA role when present. |
 | `qa_diff_png` | Compare two PNGs and return RMSE plus changed-pixel percentage. |
-| `qa_run_suite` | Run the full scenario suite inside the MCP process. Prefer the CLI for broad passes so the output can go to a dossier. |
+| `qa_run_suite` | Run the full scenario suite inside the MCP process. Prefer the CLI for broad passes when it completes so the output can go to a dossier; see the current Windows GNU stack caveat in [../features/README.md](../features/README.md). |
+
+`qa_inspect_state` reads SQLite directly. UI mutations write through a FIFO asynchronous persistence task, so the first inspect immediately after a mutation can lag behind visible state. There is no MCP flush, sleep, or wait tool. `qa_advance_time` moves only the animation clock; it does not flush SQLite or advance wall-clock `Instant` timers such as margin-note autosave. Use visible state for immediate proof, inspect SQLite again after another MCP step before treating a count as missing, and use Rust scenarios when exact persistence timing or reload proof matters.
 
 ## Menu IDs and navigation targets
 
@@ -112,12 +115,12 @@ Keys come from current source. Use `qa_get_a11y` when a click reports `element n
 
 ```text
 inkling-root workspace-topbar workspace-topbar-root search-bar-pill search-input search-clear-btn
-command-palette-list command-item-<CommandId> kind-filter-bar filter-chip-<KindFilter>
+command-palette-list command-item-<CommandId> kind-filter-bar filter-chip-<KindFilter> save-as-trail-btn
 inkling-sidebar sidebar-header sidebar-toggle sidebar-grip inspector-grip sidebar-add-btn
 sidebar-new-space-btn sidebar-new-trail-btn sidebar-spaces-list sidebar-trails-list sidebar-goo-jobs sidebar-error-banner sidebar-error-dismiss
 sidebar-update sidebar-update-card sidebar-update-cancel
 nav-everything nav-shuffle nav-trash nav-settings nav-space-<space id>
-space-menu space-menu-up space-menu-down
+space-menu space-menu-up space-menu-down space-menu-shuffle
 inspector-toggle inkling-toast toast-action-btn toast-dismiss-btn
 pairing-prompt pairing-allow-btn pairing-deny-btn modal-scrim
 ```
@@ -140,16 +143,18 @@ smart-kind-PDF smart-kind-Book smart-kind-Video smart-kind-File
 ### Library grid, cards, and selection
 
 ```text
-library-scroll library-grid-container library-masonry masonry-lane-<n> library-add-tile
-card-<item id> card-select-<item id> picture-<library picture path>
+library-scroll library-grid-container library-masonry masonry-lane-<n> library-add-tile add-tile-input
+card-<item id> card-select-<item id> card-date-<item id> picture-<library picture path>
 card-menu card-menu-open card-menu-open-link card-menu-pile-<space id> card-menu-archive
-card-menu-copy-link card-menu-copy-image card-menu-show-file
+card-menu-copy-link card-menu-copy-image card-menu-show-file card-menu-delete
+card-menu-trail-remove card-menu-trail-add-<space id>
 empty-clear-search empty-clear-filter empty-untitled-note-btn empty-new-note space-empty-root
 samples-banner samples-remove-btn samples-dismiss-btn
 trash-banner trash-restore-all-btn trash-empty-btn
 space-bar-color-<SpaceColor> space-rename-input space-rename-btn space-delete-btn
 space-header-bar space-smart-query-row space-query-input space-query-save-btn
-selection-bar selection-archive-btn selection-clear-btn
+selection-bar selection-pile-btn selection-pile-<space id> selection-unpile-btn
+selection-copy-btn selection-archive-btn selection-clear-btn
 ```
 
 ### Detail, Inspector, quick preview, and Shuffle
@@ -158,16 +163,21 @@ selection-bar selection-archive-btn selection-clear-btn
 detail-root detail-header detail-back-btn detail-prev-btn detail-next-btn detail-reader-toggle
 detail-save-btn detail-archive-btn detail-delete-forever-btn detail-missing-back
 detail-reader-scroll detail-editor-scroll detail-title-input detail-body-editor
+detail-saved-page detail-note-page detail-picture detail-video detail-video-failed
+detail-video-play detail-video-seek detail-video-mute
+detail-pdf-scroll detail-pdf-rail pdf-thumb-<index> pdf-page-<index>-<path> pdf-zoom--1 pdf-zoom-0 pdf-zoom-1
 reader-width-Narrow reader-width-Comfortable reader-width-Wide
 detail-open-link-btn detail-copy-link-btn detail-show-file-btn
-inspector-empty inspector-panel inspector-close-btn inspector-item-text inspector-imported
+inspector-empty inspector-panel inspector-close-btn inspector-item-text inspector-palette inspector-imported
 inspector-margin-note-section inspector-margin-note inspector-save-note-btn
 inspector-spaces-section inspector-space-<space id> inspector-details-table
 inspector-similar-wrap inspector-similar-list inspector-similar-<item id>
 inspector-footer-wrap inspector-footer-save-btn inspector-footer-trash-btn
-quick-preview-modal quick-preview-missing quick-preview-close-btn quick-preview-body
+quick-preview-modal quick-preview-missing quick-preview-close-btn quick-preview-picture quick-preview-body
 quick-preview-trash-btn quick-preview-cancel-btn quick-preview-open-btn
-shuffle-root shuffle-active-card shuffle-controls shuffle-prev-btn shuffle-open-btn shuffle-trash-btn shuffle-next-btn shuffle-empty-add
+shuffle-root shuffle-active-card shuffle-controls shuffle-prev-btn shuffle-open-btn shuffle-pile-btn
+shuffle-pile-<space id> shuffle-restore-btn shuffle-trash-btn shuffle-next-btn shuffle-done-btn
+shuffle-done-card shuffle-library-btn shuffle-again-btn shuffle-empty-add
 ```
 
 ### Settings, About, and confirmations
@@ -182,6 +192,8 @@ card-size-Small card-size-Medium card-size-Large
 library-kind-bar library-kind-legend settings-export-backup-btn settings-restore-backup-btn
 settings-show-library-btn settings-show-log-btn settings-import-file-btn settings-undo-import-btn
 extension-disconnect-btn setting-mcp-enabled setting-agent-read setting-agent-save
+setting-mcp-connect setting-mcp-copy setting-ai-apps setting-ai-<app key>
+setting-ai-<app key>-question setting-ai-keep setting-ai-remove setting-ai-copy-command
 settings-update-action-btn settings-update-cancel-btn settings-check-updates-btn
 update-channel-Stable update-channel-Beta
 bom-component-list bom-empty-match bom-truncated-note bom-search-input bom-<name>-<version>
@@ -231,6 +243,7 @@ Static scenes use the curated in-memory demo library, so they preserve all nine 
 
 - There is no MCP tool for resolving a native file picker, injecting clipboard content, dropping files, or posting to the extension inbox. Those paths are covered by focused Rust integration tests or backend tests named in the feature files.
 - `qa_right_click` and `qa_drag` take coordinates only. There is no right-click-by-key, drag-by-key, or geometry query yet.
+- Pointer clicks cannot carry Ctrl/Cmd/Shift modifiers, and MCP cannot synthesize Ctrl/Cmd+wheel or pinch gestures. Use focused Runtime tests for modifier-click selection, the pick circle, and wheel/pinch card sizing.
 - The QA session has no background job worker. Capture rows appear immediately, but OCR, extraction, thumbnails, embeddings, and enrichment do not finish there.
 - The interactive harness does not boot the loopback ConnectRPC server, tray, login item, updater, real screenshots, OS file dialogs, or OS-registered `inkling://` handler.
 - `qa_start_session` cannot restart the same SQLite library within one MCP process. Persistence reload proof belongs to Rust scenarios/integration tests.

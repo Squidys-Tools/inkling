@@ -1,30 +1,38 @@
 # Keyboard shortcuts
 
-The Keyboard Shortcuts modal lists Capture, Go to, View, and App shortcuts using platform-appropriate Ctrl/Cmd symbols. Every listed binding must work. Escape closes dialogs, leaves item detail, clears multi-selection, or clears search depending on the current state; Ctrl/Cmd+W closes a modal or item.
+The Keyboard Shortcuts sheet is a grouped reference modal keyed `shortcuts-modal`. It formats keys for the current platform and lists the main Capture, Go to, View, and App bindings. `help.shortcuts` and Ctrl/Cmd+/ open it; `shortcuts-close-btn`, Escape, or Ctrl/Cmd+W close it.
+
+The sheet's listed Shuffle binding is Ctrl/Cmd+Shift+S. The native View menu also gives Shuffle Ctrl/Cmd+2; both are active in the keyboard map. This is an additional binding, not a documentation discrepancy by itself.
+
+Active bindings not fully spelled out by the sheet include:
+
+- Ctrl/Cmd+[ and Ctrl/Cmd+] for item stepping, plus bare `[` and `]` in read-only mode;
+- Enter and Space on focused cards, including Quick Preview stepping behavior;
+- Shuffle letters `k`, `a`, and `s`;
+- Ctrl/Cmd+S in Detail, although File, Save Changes exposes the same action;
+- Ctrl/Cmd+wheel or pinch card sizing;
+- mouse Back/Forward side buttons for opened-item history;
+- bare arrows/Home/End behavior whose exact ownership depends on grid, detail, PDF, text focus, or Shuffle.
 
 ## User path
 
 - Press Ctrl/Cmd+/ or trigger `help.shortcuts`.
-- Close with `shortcuts-close-btn` or Escape.
-
-Current listed bindings include Ctrl/Cmd+Shift+N, Ctrl/Cmd+N, Ctrl/Cmd+Shift+Q, Ctrl/Cmd+L, Ctrl/Cmd+K, Ctrl/Cmd+Shift+P, Ctrl/Cmd+1/2/9, Ctrl/Cmd+[ and ], Ctrl/Cmd+Shift+B, Ctrl/Cmd+Alt+I, Ctrl/Cmd+=/-/0, Ctrl/Cmd+,, Ctrl/Cmd+/, Escape, and Ctrl/Cmd+W.
+- Modal keys: `shortcuts-modal`, `shortcuts-close-btn`.
 
 ## Prove it live
 
-Use fixture `demo`.
-
-1. Open the modal with Ctrl/Cmd+/. Inspect all groups visible in a scrollable modal. Snapshot and audit.
-2. Close it with Escape.
-3. Exercise one shortcut from each group through real `qa_press_key` input: capture note, find, Everything/Shuffle/Trash, card density, sidebar, settings, and close.
-4. Use `cmd: true` for the shortcut modifier. Do not send both `cmd` and `ctrl` unless testing platform mismatch deliberately.
-5. When changing a binding, update both its direct proof and the shortcuts sheet expectation.
+1. Open the sheet with Ctrl/Cmd+/ in fixture `demo`; inspect the groups and platform-formatted key pills.
+2. Snapshot and audit the modal in dark and light themes.
+3. Close it with Escape, then reopen and close with `shortcuts-close-btn`.
+4. Verify representative listed shortcuts through real key input: Ctrl/Cmd+K search, Ctrl/Cmd+1 Everything, Ctrl/Cmd+2 or Ctrl/Cmd+Shift+S Shuffle, Ctrl/Cmd+9 Trash, Ctrl/Cmd+=/-/0 density, Ctrl/Cmd+comma Settings.
+5. When changing an unlisted binding, prove it in the feature file that owns it rather than treating the sheet as exhaustive.
 
 ## Automated coverage
 
-- `inkling-qa run`: scenarios exercise instant-note capture, detail save/close, previous-item stepping, command-palette opening, quick preview, and Escape behavior through real key input. They do not exercise the view switching, sidebar, density, settings, or menu accelerators.
-- Static scene `shortcuts` covers modal layout.
-- `crates/inkling-app-state` platform tests cover shortcut formatting. Representative key dispatch is covered by the QA scenarios; there is no exhaustive current keymap test.
+- Static scene `shortcuts`: modal layout and all listed groups.
+- `inkling-qa run`: representative keyboard/menu behavior appears in several scenarios, but there is no dedicated scenario that presses every row in the sheet.
+- `cargo test -p inkling-app --test item_keys`, `grid_keys`, `quick_preview`, `shuffle`, `pdf_pages`, and `side_buttons`: focused proof for active navigation bindings the sheet does not fully describe.
 
 ## Left out
 
-The modal display is generated for the build platform. Windows, Linux, and macOS need separate platform evidence for symbols and native accelerator registration.
+The sheet is not a complete keymap. Verify `crates/inkling-views-shell/src/keymap.rs` before calling a missing or duplicate shortcut a product bug. Key symbols are platform-formatted; do not expect macOS `Cmd` glyphs on Windows.

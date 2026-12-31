@@ -1,26 +1,34 @@
 # Bring forward an earlier library
 
-When Inkling uses its default library folder, launch looks in the earlier 0.1.x app's library folder for `library.sqlite3` beside `assets/`. If one is waiting, onboarding is marked complete and the earlier library is imported before the first library read. The original folder is only read and stays untouched. Items, Spaces, memberships, assets, metadata, and unfinished work are carried into current names; existing rows are preserved and duplicates skipped. Because the adoption marker is written only after completion, an interrupted or failed migration is tried again on a later launch. Passing an explicit `--library` folder disables this automatic lookup. Settings, Library, Restore Backup also accepts current exports, earlier-app exports, and an earlier library folder.
+When Inkling uses its default library folder, startup looks in the earlier 0.1.x app's library folder for `library.sqlite3` beside `assets/`. If one is waiting, onboarding is marked complete and the earlier library is copied forward before the first library read. Passing an explicit `--library` folder disables this automatic lookup. The original earlier folder is only read and stays unchanged.
+
+Migration carries items, Spaces, memberships and exclusions, assets, metadata, measured colors, and unfinished work into current names. Existing rows are preserved and duplicates are skipped; application settings are not part of the migration manifest. It is idempotent because the adoption marker is written only after completion, so a library already repaired or imported is not duplicated, while an interrupted or failed migration is tried again on a later launch.
+
+During migration, imported plain articles are reclassified as Post, Video, or Book when their URL or metadata supports that classification. Backup import runs the same link-kind restoration because older backups can encode those links as plain articles. The one-time repair marker is `repaired:earlier-link-kinds`.
 
 ## User path
 
-- Install and launch the current app with the default library location while an earlier Inkling library exists.
-- Or open Settings, Library, Restore Backup and choose an earlier export or library folder.
+There is no ordinary Settings button for first-launch adoption. It happens during application startup when an earlier library is discovered. Do not run migration against a real user library in a verification pass.
 
 ## Prove it live
 
-The free-form harness does not boot the embedded host, default user library path, or first-launch migration task. Never point this proof at the user's real current or earlier library.
+This surface is backend integration coverage, not free-form MCP coverage.
 
-1. Use disposable copies of an earlier library and current library under the scratch area for any manual host proof.
-2. Launch the real host against the disposable current library and inspect that earlier cards and Spaces appear while the source folder remains unchanged.
-3. For Restore Backup compatibility, use the automated import coverage below rather than a real folder picker.
+1. Use disposable directories only.
+2. Run the focused `inkling-sync earlier::tests` on the host platform.
+3. Inspect the copied disposable library and the untouched original fixture when debugging migration behavior.
+4. Do not claim live proof from the interactive QA fixture; it does not perform first-launch adoption.
 
 ## Automated coverage
 
-- Intended focused gate: `cargo test -p inkling-sync earlier::tests` covers adoption once, the source folder staying unchanged, earlier exports, and direct earlier-library restore. On this Windows GNU pass those three tests fail while creating their fixture because the test-only `sqlite://C:\...` connection string uses backslashes; they do not reach the migration assertions. Treat migration behavior as not cleanly verified on Windows until that product test is fixed.
-- `cargo test -p inkling-sync backup::tests` covers the shared additive import/export machinery, asset safety, duplicates, ordering, and archive hardening. It does not prove automatic first-launch discovery or startup ordering.
-- There is no dedicated current `inkling-server` or `inkling-app` host test for default-library discovery, onboarding completion, or waiting for migration before the first library read; say so when changing that path.
+- `cargo test -p inkling-sync earlier::tests`: adoption, first-launch behavior, original preservation, restore compatibility, files/memberships, and post/video/book link-kind repair.
+- `cargo test -p inkling-sync backup::tests`: backup import also performs link-kind restoration.
+- `cargo test -p inkling-sync inbox::tests` covers inbox import and is separate from earlier-library migration.
+
+## Current Windows GNU verification caveat
+
+In this pass on Windows GNU, all four focused `earlier::tests` fail before their migration assertions while creating fixtures: the test-only connection string is `sqlite://C:\...` with backslashes and cannot be parsed. The failing tests are `a_restore_brings_files_and_members_back`, `adopts_an_earlier_library_once_and_leaves_it_as_it_was`, `restores_the_earlier_apps_exports_and_its_library_folder`, and `saved_posts_and_videos_arrive_with_their_own_cards`. Treat migration and link-kind repair behavior as not cleanly verified on this Windows GNU host until that product test harness is fixed outside the verification-skill pass.
 
 ## Left out
 
-File permissions, cloud-synced library folders, partial disks, very large libraries, and simultaneous copies of old and new apps are machine-level. Test them only with disposable libraries.
+Real first-launch UX, original-library permissions, partial-copy recovery, and machine-specific paths are host integration. Do not fix product migration bugs as part of a verification-skill documentation pass; record the blocker and exact failing layer.

@@ -1,32 +1,41 @@
 # Settings
 
-Settings is a full sheet with eight tabs: General, Appearance, Library, Extension, AI & MCP, Updates, Open Source, and About. General controls login/tray/screenshot/motion preferences. Appearance controls theme and card density. Library shows location, counts, size, backup/restore, import, content breakdown, and a Show Log button when the host has a log file. Extension and AI & MCP control local integrations. Open Source searches the real workspace BOM. About shows version and product identity.
+Settings is one modal sheet with eight tabs: General, Appearance, Library, Extension, AI & MCP, Updates, Open Source, and About. Navigation rows are real tabs keyed `settings-tab-<SettingsTab>`; the active pane is `settings-pane-<SettingsTab>` inside `settings-content-scroll`.
+
+General toggles launch at login, keep in tray, auto-import screenshots, and reduced motion. Appearance chooses Dark, Light, Dark High Contrast, or Light High Contrast and Compact/Balanced/Spacious card density. Library shows kind counts and backup/import controls. Extension shows the loopback browser receiver. AI & MCP controls the local endpoint and read/save permissions. Updates, BOM, and About have their own feature-shaped panels.
+
+The AI & MCP tab lists eight known apps: Claude, Claude Code, ChatGPT and Codex, Antigravity, Grok Build, Cursor, VS Code, and LM Studio. Each row has one Connect or Remove button keyed `setting-ai-<app key>`. Connect asks the backend to install Inkling's MCP configuration for that app. If automatic setup is impossible, the backend can return a manual command shown with `setting-ai-copy-command`. Removing a connected app first replaces its row with a confirmation and `setting-ai-keep` / `setting-ai-remove`; it does not remove on the first click. `setting-mcp-copy` copies the generic MCP config and shows a toast.
 
 ## User path
 
-- Press Ctrl/Cmd+, trigger `app.settings`, or click `nav-settings`.
-- Tabs are `settings-tab-General` through `settings-tab-About`; close with `settings-close-btn` or Escape.
+- Open Settings with `nav-settings`, Ctrl/Cmd+comma, `app.settings` menu action, or `qa_navigate settings` only as setup.
+- Toggles: `setting-launch-login`, `setting-keep-in-tray`, `setting-auto-screenshots`, `setting-reduced-motion`, `setting-automatic-updates`, `setting-mcp-enabled`, `setting-agent-read`, `setting-agent-save`.
+- Theme rows: `theme-option-Dark`, `theme-option-Light`, `theme-option-DarkHighContrast`, `theme-option-LightHighContrast`.
+- Card density rows: `card-size-Small`, `card-size-Medium`, `card-size-Large`.
+- Reader width is not in Settings; it is in the Reader floating bar.
 
 ## Prove it live
 
 Use fixture `demo`.
 
-1. Open Settings and inspect `settings-modal`. Audit and snapshot.
-2. Click all eight tab keys in order. Inspect `settings-pane-<Tab>` changes and no tab clips or overlaps.
-3. General: toggle one setting, close/reopen, inspect state. Do not expect the OS login item or tray to change in the in-process fixture.
-4. Appearance: choose each `theme-option-<Mode>` and `card-size-<Size>`; inspect `qa_inspect_state` and take one PNG per changed visual state.
-5. Library: inspect path/counts/database label, `settings-export-backup-btn`, `settings-restore-backup-btn`, import controls, and content breakdown. `settings-show-library-btn` appears when persistence exists; `settings-show-log-btn` appears only when the host supplies a log file, so it is normally absent in the free-form fixture.
-6. Extension and AI & MCP: inspect endpoint copy and toggles.
-7. Open Source: type a query in `bom-search-input`, inspect filtered rows and empty state, then clear.
-8. About: inspect version and snapshot.
+1. Open Settings through the sidebar and inspect all eight tab rows.
+2. Click each tab and inspect its pane key and unique content. Snapshot representative tabs rather than asserting every pixel.
+3. Toggle each General setting once, then toggle back if the recipe is not about persistence. The fixture is disposable, so persisted final state does not matter within one session.
+4. In Appearance, choose Light High Contrast and Spacious. Inspect immediate visible theme/card-size state; return or leave it as the recipe requires.
+5. In AI & MCP, toggle endpoint/read/save switches and inspect state. Click `setting-mcp-copy` if the generic config is present and inspect the copy toast. Do not inspect the user's clipboard.
+6. If `setting-ai-apps` is populated in the session, click a connected app's Remove once and inspect the confirmation appears without removal; click `setting-ai-keep` and inspect the row returns. Use the focused Runtime test for connect/remove request behavior because the interactive fixture does not modify real AI-app configs.
+7. In Extension, inspect the loopback address or the explicit no-port message. Connected state can offer `extension-disconnect-btn`.
+8. In Open Source, type in `bom-search-input` only after reviewing current focus behavior; the broad scenario proves the field accepts focus/state but not typed filtering. Inspect empty-match and truncation states when present.
+9. Audit and snapshot each tab changed.
 
 ## Automated coverage
 
-- `inkling-qa run`: `all_settings_tabs_themes_and_bom` audits every tab and switches one high-contrast theme. Despite its name, it does not exercise BOM filtering.
-- `inkling-qa run`: `real_bom_and_keyboard_quick_preview` covers BOM match and empty states through direct search-state injection.
-- `inkling-qa run`: `settings_persistence_roundtrip` covers persisted preferences.
-- Static scene `settings-appearance` and `settings-bom` cover visual presentation.
+- `cargo test -p inkling-app --test connect_ai`: generic config copy toast, one button for each known AI app, and removal confirmation/keep/remove request flow.
+- `inkling-qa run`: `all_settings_tabs_themes_and_bom` covers tab traversal, themes, and BOM state.
+- `inkling-qa run`: `settings_persistence_roundtrip` toggles General, Appearance, AI & MCP, Updates, and Reader width preferences, reloads SQLite, and verifies persistence.
+- `inkling-qa run`: `responsive_viewports_and_themes_matrix` covers Settings across widths/themes.
+- Static scenes cover each settings tab, including `settings-ai-mcp`, `settings-extension`, `settings-bom`, and `settings-about`.
 
 ## Left out
 
-OS-side effects of login/tray settings, real file pickers, real updater feed, real browser connection, real MCP clients, and real reveal-in-file-manager behavior are covered in their own feature files or remain machine-level.
+The free-form harness does not boot the real loopback ConnectRPC/MCP server and must never write real AI-app configuration. AI Connect/Remove proof is the Runtime request flow plus backend integration tests, not mutation of the host machine. Browser pairing belongs to [capture-extension](./capture-extension.md). Actual updater/installer behavior belongs to [updates](./updates.md) and [installer](./installer.md).
