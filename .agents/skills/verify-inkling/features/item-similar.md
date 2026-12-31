@@ -1,27 +1,31 @@
 # Similar items
 
-The Inspector's Similar section suggests active items related by matching kind, shared Pile membership, and overlap between the target title's words and a candidate's title/description. It does not expose AI scores or labels. Choosing a suggestion jumps directly to that item. When nothing scores, the section is omitted rather than shown as a noisy empty block.
+The Inspector's Similar section shows up to four other active cards related to the open or selected item. It is quiet intelligence: no embedding label, score, or model name appears.
+
+When the embedded backend is available, opening an item requests similarity after pending writes flush. Image similarity is tried first; text similarity is used only when image similarity returns an empty successful result. A backend error leaves the local fallback in place rather than replacing it with an empty panel. Without a backend answer, the fallback ranks cards sharing a regular Pile, kind, or title words with the current item. Archived cards and the item itself are excluded. Clicking a row opens that item.
 
 ## User path
 
-- Open an item or select one card, then open Inspector.
-- Similar rows are `inspector-similar-<item id>`.
+- Open an item or select one card with Inspector visible.
+- Section/list keys: `inspector-similar-wrap`, `inspector-similar-list`, `inspector-similar-<item id>`.
 
 ## Prove it live
 
-Use fixture `demo`.
+Use fixture `demo` for fallback behavior.
 
-1. Open an item with obvious related fixture items and Inspector.
-2. Inspect `inspector-similar-list` in the accessibility tree. If the chosen item has no suggestions, choose a related pair from the fixture instead of calling the feature broken.
-3. Click a similar row. Inspect route changed to that item and Inspector now describes it.
-4. Snapshot and audit before and after the jump.
-5. Open an isolated newly created note and inspect that an empty Similar section is omitted when nothing relates to it.
+1. Open an item and inspect whether `inspector-similar-wrap` appears.
+2. Compare rows with same-Pile, same-kind, and title-word expectations from the visible demo data. Do not expect embedding-quality ordering in this fixture.
+3. Click `inspector-similar-<id>` for a current-session ID. Inspect detail moves to that item.
+4. Open Trash-only or unrelated items and inspect that the section can be absent; absence is valid when there are no related active cards.
+5. Archive one related item in the disposable fixture and inspect it disappears from fallback candidates.
+6. When changing backend similarity, run the controlled-embedder host test below rather than inferring ranking from the interactive fixture.
 
 ## Automated coverage
 
-- `inkling-qa run`: `detail_prev_next_and_related_jump` covers clicking a related item and route changes.
-- There are no dedicated current `inkling-app-state` tests for `similar_cards`. Scoring order and exclusion of self/archived items are not independently covered; say so when changing them.
+- `cargo test -p inkling-app host::tests::searches_and_trails_find_a_note_by_meaning`: controlled semantic search/Similar plumbing.
+- The image-first/text-when-empty preference is implemented in `crates/inkling-app/src/host/sink.rs` but has no dedicated current integration test. Add or run focused backend coverage when changing that branch; do not cite nonexistent test names.
+- `inkling-qa run`: `detail_prev_next_and_related_jump` covers clicking a Similar row and moving through detail.
 
 ## Left out
 
-This list is a local heuristic UI surface, not proof of embedding-based semantic similarity. Semantic search/Trail plumbing is covered by the controlled-embedder host test named in [search](./search.md).
+The free-form fixture has no embedding worker or live backend answer, so it proves fallback/click behavior only. Model quality, embedding freshness, and exact ranking are backend/AI evaluation, not visual QA.

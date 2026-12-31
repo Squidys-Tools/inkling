@@ -1,27 +1,36 @@
 # AI tools
 
-Inkling exposes a local MCP endpoint and a separate `inkling-command` CLI. Read access and save access are independent user settings. When read is off, search/list/get/file/spaces refuse. When save is off, add refuses. When enabled, agents can search, list, read items and Spaces, copy out files, and save notes, quotes, links, or local files. Trash rows are not normal read results. In current source the `mcp.enabled` preference is persisted, but the embedded `/mcp` router is mounted whenever the backend runs; there is no dedicated test that the endpoint toggle rejects MCP traffic. Treat endpoint-enable behavior as unverified unless that changes.
+Inkling exposes local AI access in two related ways: a local MCP endpoint for running clients and the `inkling-command` binary for command-line or stdio MCP use. Access is intentionally gated. AI agent read and AI agent save are independent settings; read covers search/list/spaces/get/file behavior, while save covers adding notes, quotes, links, and files. The MCP endpoint enable preference is persisted, but free-form QA does not boot the real loopback endpoint, so endpoint enforcement is not proven there.
+
+`inkling-command` currently opens the selected library database directly rather than requiring a running app. It supports `status`, `search`, `list`, `get`, `file`, `add`, `spaces`, `triage`, and `mcp`. `search` and `list` accept `--kind`, `--space`, `--since`, and `--until`; `list` also accepts `--cursor` from the previous page's `next`. Search uses the already downloaded local embedding model when available. JSON output is sanitized against terminal control and bidirectional override characters.
+
+`inkling-command triage` creates a disposable folder outside the library containing a playbook, copied logs, environment facts, and a counts-only library check. It does not write to the library and does not send anything itself. It then offers to hand the folder to the user's own installed Claude Code, Codex, or Antigravity agent after explaining what that agent will read. Logs can name files or links even though the check itself is counts-only; the command tells the user this before handing over.
 
 ## User path
 
-- Settings, AI & MCP: `setting-mcp-enabled`, `setting-agent-read`, `setting-agent-save`.
-- CLI: `inkling-command --library <path> status|search|list|get|file|add|spaces|mcp`.
+- Settings, AI & MCP: `setting-mcp-enabled`, `setting-agent-read`, `setting-agent-save`, `setting-mcp-copy`, known app rows `setting-ai-<app key>`, and removal confirmation `setting-ai-keep`/`setting-ai-remove`.
+- CLI examples use the repository binary name `inkling-command`; its command-line help displays the command name `inkling`.
+- Run CLI tests only against disposable `--library` directories.
 
 ## Prove it live
 
-Free-form MCP can prove the Settings controls, not a real MCP client. Use temporary libraries for CLI tests.
+Do not connect real AI applications or mutate their configuration during a verification pass.
 
-1. Open Settings, AI & MCP and inspect the endpoint and three toggles. Snapshot and audit.
-2. Toggle read/save and inspect state. Do not connect the user's real AI client.
-3. Run `cargo test -p inkling-cli --test command` for boundary behavior. The CLI opens the SQLite library directly; it does not prove the running app's HTTP endpoint.
-4. Run `cargo test -p inkling-mcp` and relevant `inkling-server` tests when changing MCP tools or HTTP behavior.
+1. In fixture `demo`, open Settings, AI & MCP and inspect endpoint/read/save toggles plus app rows when the host reports them.
+2. Toggle read/save and inspect visible state. Persistence is covered by the scenario below.
+3. Click `setting-mcp-copy` when config text is present and inspect only the toast, not the user's clipboard.
+4. For removal UX, use the Runtime test or inject no real host state: one click asks, `setting-ai-keep` cancels, `setting-ai-remove` sends the removal request.
+5. Run CLI commands against a temporary library only after enabling the access settings in that temporary database, or run the integration test binary. Never point the CLI at the user's real library for a proof.
+6. When changing triage, inspect the generated disposable folder, playbook, log copy rules, and agent handoff text. Do not actually launch an agent that uploads logs unless the user explicitly asks.
 
 ## Automated coverage
 
-- `cargo test -p inkling-cli --test command`: read/save refusals, note/quote/file adds, positive list/get behavior, file copy-out, existing-file protection, Trash exclusion, and argument errors. Positive search output and `spaces` output have no dedicated current CLI test; say so when changing them.
-- `cargo test -p inkling-mcp`: rmcp tool schema and server behavior.
-- `cargo test -p inkling-server`: agent service gates and local endpoint behavior.
+- `cargo test -p inkling-app --test connect_ai`: settings copy toast, known app rows, and removal confirmation.
+- `cargo test -p inkling-cli --test command`: read/save gates, add/list/get/file behavior, narrowing by kind/space/date, pagination cursor, missing kind/space errors, archived-item exclusion, output shape, and refusal messages.
+- `cargo test -p inkling-cli triage`: triage helper validation and path/agent discovery unit coverage. A full interactive agent handoff is not automated.
+- `cargo test -p inkling-mcp`: official rmcp tool surface and permission gates.
+- `inkling-qa run`: `settings_persistence_roundtrip` proves AI & MCP preference persistence, not live endpoint availability.
 
 ## Left out
 
-Real MCP client compatibility, long-running stdio client lifecycles, and network namespace/firewall behavior need client-specific integration tests. Never point tests at the user's real library.
+The QA harness does not boot the real loopback ConnectRPC or MCP HTTP endpoint. Positive `search` output quality and `spaces` output shape still have limited dedicated CLI assertions; add focused tests when changing them. One-click app installation is host integration and must be tested in a disposable host/home-directory harness, never the user's real AI apps.
