@@ -12,5 +12,13 @@
     "verbatimModuleSyntax": true,
     "types": ["vite/client", "bun"]
   },
-  "include": ["src", "vite.config.ts", "runeDemoFonts.ts", "latestRelease.ts", "bom"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "runeDemoFonts.ts",
+    "latestRelease.ts",
+    "worker.ts",
+    "worker.test.ts",
+    "bom"
+  ]
 }

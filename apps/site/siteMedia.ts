@@ -107,7 +107,7 @@ async function build() {
 /**
  * `virtual:site-media`: every picture under `src/media/<folder>/` with the narrower copies a
  * `srcset` offers. Copies are made with sharp once per source and kept in node_modules/.cache;
- * Vite then fingerprints every file into /assets/, where vercel.json caches it for a year.
+ * Vite then fingerprints every file into /assets/, where apps/site/worker.ts caches it for a year.
  */
 export function siteMedia(): Plugin {
   let entries: Promise<Record<string, Entry>> | undefined;

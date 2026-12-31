@@ -84,9 +84,9 @@ jobs:
         run: cargo run --profile ci -p inkling-xtask -- build-wasm
       - run: bun run build:site
         env:
-          VERCEL_PROJECT_PRODUCTION_URL: getinkling.dev
+          SITE_PRODUCTION_URL: getinkling.dev
+          SITE_ENV: production
       - run: cargo run --profile ci -p inkling-xtask -- site-deploy production
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

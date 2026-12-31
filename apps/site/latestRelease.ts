@@ -251,7 +251,7 @@ export async function resolveReleaseChannels(
   options: { githubToken?: string; isProduction?: boolean } = {},
 ): Promise<ReleaseChannelsInfo> {
   const token = options.githubToken ?? process.env.GITHUB_TOKEN;
-  const isProduction = options.isProduction ?? process.env.VERCEL_ENV === "production";
+  const isProduction = options.isProduction ?? process.env.SITE_ENV === "production";
   const errors: unknown[] = [];
 
   let stable: LatestReleaseInfo | null = null;

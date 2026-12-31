@@ -19,7 +19,7 @@ const changelogPages = (() => {
     return [];
   }
 })();
-const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const production = process.env.SITE_PRODUCTION_URL;
 const siteUrl = production ? `https://${production}` : "";
 
 export default defineConfig(({ command }) => ({
