@@ -2,7 +2,7 @@
 
 Cards can be browsed from the keyboard by where they sit in the masonry, not by flat list order. The first arrow key focuses the first visible card. Up and Down stay in the current column and choose the nearest card vertically. Left and Right move to the nearest populated neighboring column and choose the card closest to the current card's vertical middle. Home and End go to the first and last visible cards and scroll them into view.
 
-Enter opens the focused card. Space opens quick preview and Space closes it. Inside quick preview, Left and Right step through the visible cards in order and stop at the ends, Enter opens the previewed item, and closing leaves keyboard focus on the last previewed card. Quick preview can open full detail, trash or restore the item, and close without losing grid position.
+Enter opens the focused card. Space opens quick preview and Space closes it. Quick preview is a compact modal with kind, title, source, an optional picture, scrollable body or description, Close, Open in Detail, and Trash/Restore; it has no edit, save, source-action, or next/previous buttons. Inside quick preview, Left and Right step through the visible cards in order and stop at the ends, Enter opens the previewed item, and closing leaves keyboard focus on the last previewed card. Quick preview can open full detail, trash or restore the item, and close without losing grid position. Trashing or restoring from it closes the modal and clears focused-card state.
 
 Shift with an arrow selects from the starting card through the card reached. Ctrl/Cmd+Arrow keys do not move grid focus; text fields, search, modals, and item/shuffle routes own their own keys.
 
@@ -31,4 +31,4 @@ Use fixture `demo`.
 
 ## Left out
 
-`qa_get_a11y` does not expose screen-reader focus order as a separate artifact. Use keys plus visible PNG evidence, not assumptions. Quick Preview action clicks have no broad-suite scenario coverage; drive them live in a disposable fixture when changing them.
+`qa_get_a11y` does not expose screen-reader focus order as a separate artifact. Use keys plus visible PNG evidence, not assumptions. Quick Preview action clicks have no dedicated automated test beyond the broad live audit; drive them live in a disposable fixture when changing them.

@@ -13,7 +13,7 @@ A Trail's search is edited where it is shown. Enter, clicking away, or navigatin
 - Name: `new-space-name-input`; kind: `space-kind-Regular` or `space-kind-Smart`; color: `space-color-<Color>`.
 - Trail query: `new-space-smart-text`; kind chips: `smart-kind-Any`, `smart-kind-Article`, `smart-kind-Note`, `smart-kind-Quote`, `smart-kind-Image`, `smart-kind-PDF`, `smart-kind-Book`, `smart-kind-Video`, and `smart-kind-File`.
 - Pile header controls include `space-rename-input`, `space-rename-btn`, `space-delete-btn`, and `space-bar-color-<Color>`.
-- Trail query edit: `space-query-input`, `space-query-save-btn`.
+- Trail query edit: `space-query-input`, `space-query-save-btn`, and matching count `space-query-matching`.
 - Sidebar context menu: `space-menu-shuffle` for a scoped Shuffle, plus conditional `space-menu-up` and `space-menu-down`.
 
 ## Prove it live
@@ -25,7 +25,7 @@ Use fixture `demo` for existing Spaces and `empty` for creation validation.
 3. Create a smart Trail with no query or kind and inspect validation. Then choose `smart-kind-Note` or type a query, save, and inspect matching cards.
 4. In `demo`, type a search, click `save-as-trail-btn`, inspect the Trail form's query prefilled, create it, and inspect the search field is clear and the new Trail open.
 5. Open a regular Pile. Rename it and change color. Inspect visible state and unchanged SQLite Space count; value persistence belongs to the Rust scenario because `qa_inspect_state` exposes counts, not row contents.
-6. File a card through Inspector `inspector-space-<id>` or drag it onto `nav-space-<id>`; inspect membership. Repeat and verify no duplicate.
+6. File a card through Inspector `inspector-space-<id>` or drag it onto `nav-space-<id>`; inspect membership. The Inspector row is a toggle, while repeating the drag neither duplicates nor removes membership.
 7. Edit a Trail query in `space-query-input`, apply it with Enter or `space-query-save-btn`, and inspect live visible membership. Type another value and press Escape; inspect the saved query returns. Empty input must not erase the saved query.
 8. Inside a Trail, remove a card through `card-menu-trail-remove`; inspect it leaves the Trail but remains active. Use the filing Undo or `card-menu-trail-add-<trail id>` elsewhere and inspect it returns.
 9. Reorder rows by drag, menu `space-menu-up/down`, or Alt+arrow keys. Verify Piles and Trails never mix ordering groups.
@@ -35,6 +35,7 @@ Use fixture `demo` for existing Spaces and `empty` for creation validation.
 
 - `cargo test -p inkling-app --test trails`: Save as Trail prefill, removal/exclusion, Undo, Add back, deletion restore preserving exclusions, Enter/blur/navigation save, Escape cancel, and empty input not erasing the saved search.
 - `cargo test -p inkling-app --test arrange`: drag/menu/keyboard reordering and kind separation.
+- `cargo test -p inkling-app --test pick_bar`: selection-bar filing and batch-only Undo.
 - `inkling-qa run`: `spaces_and_inspector_assignment` covers blank-name validation, regular Pile creation persistence, and clicking an Inspector membership row. It does not assert the resulting membership, so drag/Inspector filing still needs live or focused proof when changed.
 - `inkling-qa run`: `space_rename_recolor_delete_and_reload` covers editing and persistence.
 - `inkling-qa run`: `smart_trail_live_query_edit_and_reload` covers live query behavior.

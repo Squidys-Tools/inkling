@@ -8,14 +8,14 @@ Once selection exists, the bottom selection bar shows the count and offers Add t
 
 - Enter selection with the hover/focus circle, Ctrl/Cmd+click, Shift+click, Shift+arrow, Ctrl/Cmd+A, or Edit, Select All Cards.
 - Once selection exists, use `selection-pile-btn`, `selection-unpile-btn`, `selection-copy-btn`, `selection-archive-btn`, or `selection-clear-btn`.
-- Escape clears selection before it clears search or leaves the grid.
+- Backspace or Delete moves picked active cards to Trash. Escape clears selection before it clears search or leaves the grid.
 
 ## Prove it live
 
 Use fixture `demo`.
 
 1. Press Right to focus the first card, then Shift+ArrowDown. Inspect `selection-bar` and a nonzero selection count in `qa_inspect_state`. The exact count can include cards between the endpoints in visible order; use the Runtime test for endpoint semantics. This is real keyboard entry and does not need state injection.
-2. Note the selected count, click `selection-archive-btn`, and inspect archived count increased by that count, visible active count decreased, selection cleared, and a matching `Moved <n> items to Trash.` toast with Undo.
+2. Note the selected count, click `selection-archive-btn` (or press Backspace while text input does not own the key), and inspect archived count increased by that count, visible active count decreased, selection cleared, and a matching `Moved <n> items to Trash.` toast with Undo. SQLite counts can lag while the persistence sink flushes; inspect them again after a later step before using them as stored proof.
 3. Click `toast-action-btn`; inspect the same number of items active again.
 4. Press Ctrl/Cmd+A; inspect every visible card selected. Press Escape; inspect selection cleared.
 5. In a fixture with a regular Pile, select two cards, use `selection-pile-btn` and one `selection-pile-<id>` row, inspect membership in the Pile, then use the filing toast's Undo and inspect only that filing reversed.

@@ -16,7 +16,7 @@ Cards can be dragged onto sidebar Piles. Inside the window a drag files all sele
 
 ## Prove it live
 
-Free-form MCP cannot right-click by key or query element geometry. For a live secondary press, estimate the card center from a PNG snapshot and divide image pixels by the 2x render scale; otherwise run the focused Rust test. Record that coordinate targeting is weaker evidence than key-based input.
+Free-form MCP cannot right-click by key. For a live secondary press, read the current `card-<id>` rectangle from `qa_get_a11y`, subtract any enclosing scroll offset, and right-click its center. If the rectangle is absent or ambiguous, estimate the center from a PNG snapshot and divide image pixels by the 2x render scale; otherwise run the focused Rust test. Record that coordinate targeting is weaker evidence than key-based input.
 
 1. In fixture `demo`, choose a visible card in this session.
 2. Right-click its coordinates. Inspect the menu in `qa_get_a11y` and snapshot it.
@@ -31,8 +31,9 @@ Free-form MCP cannot right-click by key or query element geometry. For a live se
 - `cargo test -p inkling-app --test card_menu`: menu opens on secondary press, closes on Escape, files a card, image-only copy action, file/link drag-out payload, and multi-select drag payload.
 - `cargo test -p inkling-app --test trails`: Remove from Trail, Undo, Add back elsewhere, and exclusion persistence through Trail delete/undo.
 - `cargo test -p inkling-app --test arrange`: drag a card onto a Pile, repeated drags never remove it, highlight clears, and the drag does not open the card.
+- `cargo test -p inkling-app --test trash`: one archived card's Delete permanently menu item asks before removal.
 - `cargo test -p inkling-app --test source_actions`: open link, copy link, and show file produce the expected host requests.
 
 ## Left out
 
-Real OS drag-out byte transport, clipboard contents, browser launch, and file-manager reveal are host integration. The Runtime tests capture requests without performing them on the user's machine.
+Real OS drag-out byte transport, clipboard contents, browser launch, and file-manager reveal are host integration. The Runtime tests capture requests without performing them on the user's machine. Multi-card Copy links has source coverage but no dedicated current Runtime click test; say so when changing it.

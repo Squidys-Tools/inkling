@@ -1,6 +1,6 @@
 # Reader
 
-An article with extracted content opens in the editorial Reader when it has no PDF/video stage and is not a written note. The Reader renders the formatted article Markdown when the backend answer has arrived, otherwise the loaded plain body. It shows title, source, reading time when present, selectable Markdown, embedded pictures that can be resolved locally, and external http/https links. Missing images are hidden rather than shown as broken artwork. A floating bottom bar has width segments, Edit, Save, and Trash/Restore.
+An article with extracted content opens in the editorial Reader when it has no PDF/video stage and is not a written note. The Reader renders the formatted article Markdown when the backend answer has arrived, otherwise the loaded plain body. The backend derives that Markdown from sanitized article HTML when it still matches the saved plain text. Paragraphs, headings, lists, links, pictures, tables, code, quotes, and footnotes keep their shape; embedded videos become outbound links because the Reader cannot play them. It shows title, source, reading time when present, selectable Markdown, embedded pictures that can be resolved locally, and external http/https links. Missing images are hidden rather than shown as broken artwork. A floating bottom bar has width segments, Edit, Save, and Trash/Restore.
 
 Reader width choices are Narrow, Comfortable, and Wide, keyed `reader-width-Narrow`, `reader-width-Comfortable`, and `reader-width-Wide`. Bare `[` and `]` step between items only in this read-only mode; Ctrl/Cmd+[ and Ctrl/Cmd+] work in either mode. Width is a persisted preference.
 
@@ -27,10 +27,13 @@ The interactive fixture does not run extraction jobs. Its loader attaches the cu
 
 - Static scenes `detail-article`, `detail-note`, `site-reader`, and `site-pdf` cover formatted reading surfaces.
 - `cargo test -p inkling-app --test reader`: formatted Markdown draws headings and links rather than their raw marks.
+- `cargo test -p inkling-app host::tests::an_opened_article_is_answered_with_its_shape`: the host asks for shaped article content and stores the Markdown answer.
+- `cargo test -p inkling-ingest reader_markdown`: sanitized HTML conversion, kept pictures, links, footnotes, tables, video links, and rewrite protection.
 - `cargo test -p inkling-app --test saved_page`: saved posts, links, videos, PDFs, files, and books open as themselves and can toggle to Edit.
 - `cargo test -p inkling-app --test post_cards`: post media/quote/poll presentation.
 - `cargo test -p inkling-app --test pdf_pages`: media-stage precedence and Edit transition.
 - `inkling-qa run`: `detail_reader_editor_and_persistence` exercises mode and persistence state but does not prove rich article extraction or formatted rendering.
+- `inkling-qa run`: `settings_persistence_roundtrip` covers persisted preferences, but sets Reader width directly rather than through the width segments.
 
 ## Left out
 

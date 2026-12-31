@@ -54,6 +54,8 @@ The archived title is `Old conference travel itinerary (2025)`.
 
 Interactive fixture rows are inserted through SQLite creation APIs. That currently loses the curated demo's file, image, book, PDF, video, and post kinds: images, books, PDFs, and generic files become notes; articles, videos, and posts with URLs become articles; quotes remain quotes. Titles and counts remain useful, but use static scenes for per-kind visual treatment.
 
+The fixture then attaches the curated article Markdown to the first active article after reload. Those rows are recreated with fresh IDs and can tie on timestamps, so that title is not stable; in one pass it was `Aurora over the Southern Horizon — ISS Time-Lapse`, but future runs must discover the carrier rather than hard-code it. Use static `site-reader` for correct article presentation.
+
 ## MCP tools
 
 | Tool | Purpose and notes |
@@ -75,7 +77,7 @@ Interactive fixture rows are inserted through SQLite creation APIs. That current
 | `qa_snapshot_png` | CPU-render the live frame to `png_path` and pixel-audit it. The harness creates missing parent directories. |
 | `qa_inspect_state` | Read route, modal, theme, card size, search, filter, visible/selected counts, pane state, toast, error banner, and SQLite active/archived/space counts. |
 | `qa_audit` | Audit the live frame for accessibility, duplicate/key warnings, required-key visibility and overlap. Read severities; warnings can exist in a passing doctor. |
-| `qa_get_a11y` | Dump Rune's web accessibility mirror as compact JSON. Path key `p` ends in element keys; `k` is the semantic node kind (such as `button`, `text`, or `heading`), `t` text or label, `g` the HTML tag when present, and `o` the ARIA role when present. |
+| `qa_get_a11y` | Dump Rune's web accessibility mirror as compact JSON. Path key `p` ends in element keys; `k` is the semantic node kind (such as `button`, `text`, or `heading`), `t` text or label, `g` the HTML tag when present, and `o` the ARIA role when present. `r` is the logical document rectangle `[x, y, width, height]`; scrolling groups carry their scroll translation in `sc`, so subtract it before using a rectangle as viewport coordinates. These are logical points, not PNG pixels. |
 | `qa_diff_png` | Compare two PNGs and return RMSE plus changed-pixel percentage. |
 | `qa_run_suite` | Run the full scenario suite inside the MCP process. Prefer the CLI for broad passes when it completes so the output can go to a dossier; see the current Windows GNU stack caveat in [../features/README.md](../features/README.md). |
 
@@ -152,7 +154,7 @@ empty-clear-search empty-clear-filter empty-untitled-note-btn empty-new-note spa
 samples-banner samples-remove-btn samples-dismiss-btn
 trash-banner trash-restore-all-btn trash-empty-btn
 space-bar-color-<SpaceColor> space-rename-input space-rename-btn space-delete-btn
-space-header-bar space-smart-query-row space-query-input space-query-save-btn
+space-header-bar space-smart-query-row space-query-input space-query-save-btn space-query-matching
 selection-bar selection-pile-btn selection-pile-<space id> selection-unpile-btn
 selection-copy-btn selection-archive-btn selection-clear-btn
 ```
@@ -177,7 +179,7 @@ quick-preview-modal quick-preview-missing quick-preview-close-btn quick-preview-
 quick-preview-trash-btn quick-preview-cancel-btn quick-preview-open-btn
 shuffle-root shuffle-active-card shuffle-controls shuffle-prev-btn shuffle-open-btn shuffle-pile-btn
 shuffle-pile-<space id> shuffle-restore-btn shuffle-trash-btn shuffle-next-btn shuffle-done-btn
-shuffle-done-card shuffle-library-btn shuffle-again-btn shuffle-empty-add
+shuffle-picture shuffle-picture-box-<path> shuffle-done-card shuffle-library-btn shuffle-again-btn shuffle-empty-add shuffle-gone
 ```
 
 ### Settings, About, and confirmations
@@ -200,6 +202,8 @@ bom-component-list bom-empty-match bom-truncated-note bom-search-input bom-<name
 about-modal about-close-btn about-licenses-btn about-done-btn shortcuts-modal shortcuts-close-btn
 confirm-delete-btn confirm-delete-cancel-btn confirm-import-btn confirm-undo-import-btn
 ```
+
+Card-size key suffixes are the enum names `Small`, `Medium`, and `Large`; their visible labels are Compact, Balanced, and Spacious.
 
 Confirmation modal keys are formatted as `<name>-modal` and `<name>-cancel-btn`; the delete confirm uses `confirm-delete-cancel-btn`.
 
@@ -242,11 +246,12 @@ Static scenes use the curated in-memory demo library, so they preserve all nine 
 ## Important limits
 
 - There is no MCP tool for resolving a native file picker, injecting clipboard content, dropping files, or posting to the extension inbox. Those paths are covered by focused Rust integration tests or backend tests named in the feature files.
-- `qa_right_click` and `qa_drag` take coordinates only. There is no right-click-by-key, drag-by-key, or geometry query yet.
+- `qa_right_click` and `qa_drag` take coordinates only. There is no right-click-by-key or drag-by-key. `qa_get_a11y` exposes logical document rectangles, but scrolled content needs its `sc` offset subtracted and coordinate hits remain weaker evidence than key/role input.
 - Pointer clicks cannot carry Ctrl/Cmd/Shift modifiers, and MCP cannot synthesize Ctrl/Cmd+wheel or pinch gestures. Use focused Runtime tests for modifier-click selection, the pick circle, and wheel/pinch card sizing.
 - The QA session has no background job worker. Capture rows appear immediately, but OCR, extraction, thumbnails, embeddings, and enrichment do not finish there.
 - The interactive harness does not boot the loopback ConnectRPC server, tray, login item, updater, real screenshots, OS file dialogs, or OS-registered `inkling://` handler.
 - `qa_start_session` cannot restart the same SQLite library within one MCP process. Persistence reload proof belongs to Rust scenarios/integration tests.
+- Free-form sessions normally have no host AI-app integration state, MCP config text, or host log file. Settings keys for those host-supplied controls are absent there; use focused host/Runtime tests rather than treating their absence as a product bug.
 - MCP standard output is protocol traffic. Do not write log lines to stdout in a wrapper or helper that shares it.
 
 ## Toolchain notes
@@ -271,4 +276,4 @@ export ORT_PREFER_DYNAMIC_LINK=1
 export PATH="/c/path/to/onnxruntime/lib:$PATH"
 ```
 
-GNU debug executables in this workspace can exceed 2 GB because of debug information. Windows may refuse them as invalid Win32 applications even when `objdump` recognizes the PE file. Stripping the debug sections reduces them to a loadable size. The runner does this automatically for `inkling-qa` and the default `target/debug/inkling-app` when GNU `strip` is available. Cargo test executables need the same repair: build with `cargo test --no-run -j1`, strip every test executable over 512 MiB in place, then run `cargo test -j1`. Building several test executables at once can also exhaust the machine's paging file, which is why `-j1` matters here. Run only one Cargo build or test command at a time in a worktree; a second one waits on the target-directory lock and then can trigger a different feature-unification rebuild. If you build `inkling-app` manually for `snap`, strip it the same way or build with stripped debug information. Never solve this by switching to MSVC.
+GNU debug executables in this workspace can exceed 2 GB because of debug information. Windows may refuse them as invalid Win32 applications even when `objdump` recognizes the PE file. Stripping the debug sections reduces them to a loadable size. The runner does this automatically for `inkling-qa` and the default `target/debug/inkling-app` when GNU `strip` is available. Cargo test executables need the same repair: build the package or test target you intend to run with `cargo test --no-run -j1`, strip every test executable over 512 MiB in place, then run the same `cargo test -j1` selection. Do not compile the whole workspace just to prepare a small crate; workspace feature unification can trigger an unnecessary Rune rebuild. In the current Cargo layout, test executables are under `target/debug/build/<crate>/<hash>/out`. Building several test executables at once can also exhaust the machine's paging file, which is why `-j1` matters here. Run only one Cargo build or test command at a time in a worktree; a second one waits on the target-directory lock and then can trigger a different feature-unification rebuild. If you build `inkling-app` manually for `snap`, strip it the same way or build with stripped debug information. Never solve this by switching to MSVC.

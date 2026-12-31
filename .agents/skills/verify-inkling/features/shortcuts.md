@@ -2,7 +2,7 @@
 
 The Keyboard Shortcuts sheet is a grouped reference modal keyed `shortcuts-modal`. It formats keys for the current platform and lists the main Capture, Go to, View, and App bindings. `help.shortcuts` and Ctrl/Cmd+/ open it; `shortcuts-close-btn`, Escape, or Ctrl/Cmd+W close it.
 
-The sheet's listed Shuffle binding is Ctrl/Cmd+Shift+S. The native View menu also gives Shuffle Ctrl/Cmd+2; both are active in the keyboard map. This is an additional binding, not a documentation discrepancy by itself.
+The sheet's listed Shuffle binding is Ctrl/Cmd+Shift+S. The native View menu also gives Shuffle Ctrl/Cmd+2; both are active in the keyboard map. This is an additional binding, not a documentation discrepancy by itself. Despite the `Go to Shuffle` label, both currently draw a fresh whole-library run rather than resuming an existing run.
 
 Active bindings not fully spelled out by the sheet include:
 

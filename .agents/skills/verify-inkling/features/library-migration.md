@@ -2,7 +2,7 @@
 
 When Inkling uses its default library folder, startup looks in the earlier 0.1.x app's library folder for `library.sqlite3` beside `assets/`. If one is waiting, onboarding is marked complete and the earlier library is copied forward before the first library read. Passing an explicit `--library` folder disables this automatic lookup. The original earlier folder is only read and stays unchanged.
 
-Migration carries items, Spaces, memberships and exclusions, assets, metadata, measured colors, and unfinished work into current names. Existing rows are preserved and duplicates are skipped; application settings are not part of the migration manifest. It is idempotent because the adoption marker is written only after completion, so a library already repaired or imported is not duplicated, while an interrupted or failed migration is tried again on a later launch.
+Migration carries items, Spaces, memberships and exclusions, assets, metadata, measured colors, and unfinished work into current names. Existing rows are preserved and duplicates are skipped; application settings are not part of the migration manifest. It is idempotent because the adoption marker is written only after completion, so a library already repaired or imported is not duplicated, while an interrupted or failed migration is tried again on a later launch. Settings, Library, Restore Backup also accepts current exports, earlier-app exports, and an earlier library folder.
 
 During migration, imported plain articles are reclassified as Post, Video, or Book when their URL or metadata supports that classification. Backup import runs the same link-kind restoration because older backups can encode those links as plain articles. The one-time repair marker is `repaired:earlier-link-kinds`.
 
@@ -23,6 +23,7 @@ This surface is backend integration coverage, not free-form MCP coverage.
 
 - `cargo test -p inkling-sync earlier::tests`: adoption, first-launch behavior, original preservation, restore compatibility, files/memberships, and post/video/book link-kind repair.
 - `cargo test -p inkling-sync backup::tests`: backup import also performs link-kind restoration.
+- There is no dedicated current `inkling-server` or `inkling-app` host test for default-library discovery, onboarding completion, or waiting for migration before the first library read; say so when changing that path.
 - `cargo test -p inkling-sync inbox::tests` covers inbox import and is separate from earlier-library migration.
 
 ## Current Windows GNU verification caveat

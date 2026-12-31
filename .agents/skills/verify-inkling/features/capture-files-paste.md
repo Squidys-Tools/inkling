@@ -1,8 +1,8 @@
 # Capture files, paste, and drop
 
-The library accepts local files through Choose files, paste, and drag-and-drop. Files keep their bytes under `assets/items/<id>/`, are classified by kind, and become cards immediately. Image, PDF, EPUB/book, video, and generic file kinds are recognized from the requested kind, MIME type, or extension. Empty files and files over 50 MB are refused; a file named `thumb.png` is stored under a protected asset name.
+The library accepts local files through Choose files, paste, and drag-and-drop. Files keep their bytes under `assets/items/<id>/`, are classified by kind, and become cards immediately. Image, PDF, EPUB/book, video, and generic file kinds are recognized from the requested kind, MIME type, or extension. Empty files and files over 50 MiB are refused; a file named `thumb.png` is stored as `original-thumb.png` so it cannot replace the item thumbnail.
 
-Global paste treats copied files as files, a copied image as an image, a URL-like string as a web link, and other text as a note. It saves only in Everything or a regular Pile while no modal is open. In the grid add tile, pasted files or a pasted image without meaningful text are saved directly, while pasted text stays in the field for review. Files saved over an open regular Pile are filed there.
+Global paste treats copied files as files, a copied image as an image, a URL-like string as a web link, and other text as a note. It saves only in Everything or a Space while no modal is open; it does not save from detail, Trash, Shuffle, Settings, or a text field that owns the clipboard. In the grid add tile, pasted files or a pasted image without meaningful text are saved directly, while pasted text stays in the field for review. Files saved over an open regular Pile are filed there.
 
 ## User path
 

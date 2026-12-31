@@ -28,7 +28,8 @@ Use fixture `demo` or `empty`.
 
 - `cargo test -p inkling-app --test rich_note`: rich editing stays Markdown, typed shortcuts format only typed input, undo can restore typed shortcut text, and unsupported Markdown uses plain editing.
 - `cargo test -p inkling-app --test note_page`: written notes open as pages, empty notes open in the editor, and task checkboxes update Markdown immediately without leaving the item dirty.
-- `cargo test -p inkling-app --test item_edits`: saving one field does not overwrite background-read title/body, and clearing a title persists as cleared.
+- `cargo test -p inkling-app --test item_edits`: saving one field does not overwrite background-read title/body, and clearing a title persists as cleared. `cargo test -p inkling-app --test saved_cards` covers stored write-through.
+- `cargo test -p inkling-app host::tests::what_was_typed_in_an_open_item_survives_quitting` covers quit-time preservation.
 - `cargo test -p inkling-app --test unsaved_edits`: margin-note autosave timing; it is not body-editor autosave-after-pause coverage.
 - `inkling-qa run`: `detail_reader_editor_and_persistence` covers detail editing and reload.
 - `inkling-qa run`: `markdown_brackets_and_autosave` covers Markdown edge input and autosave.
@@ -36,4 +37,4 @@ Use fixture `demo` or `empty`.
 
 ## Left out
 
-The interactive fixture cannot reopen the same SQLite library in one MCP process. Persistence reload proof is Rust scenario coverage. `detail_dirty` is internal state; use the visible `Saved`/`Unsaved` readout and card/body effects rather than asking MCP for internals. Spellcheck, IME composition, selection replacement, paste commands, undo behavior, and system keyboard layouts depend on host text-input paths that free-form MCP does not fully reproduce; use focused Runtime coverage when changing rich input handling rather than claiming complete free-form proof.
+The interactive fixture cannot reopen the same SQLite library in one MCP process. Persistence reload proof is Rust scenario coverage. `detail_dirty` is internal state; use the visible `Saved`/`Unsaved` readout and card/body effects rather than asking MCP for internals. Spellcheck, IME composition, selection replacement, paste commands, undo behavior, and system keyboard layouts depend on host text-input paths that free-form MCP does not fully reproduce; use focused Runtime coverage when changing rich input handling rather than claiming complete free-form proof. Body editing does not use the 800 ms margin-note autosave timer; prove navigation or quit saving when changing that lifecycle.

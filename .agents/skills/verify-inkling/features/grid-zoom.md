@@ -25,7 +25,7 @@ Free-form MCP cannot send a modifier-held wheel or a pinch. Do not claim live wh
 
 ## Automated coverage
 
-- `cargo test -p inkling-app --test pick_circle`: one wheel notch is one card size and a pinch changes size after a quarter of magnification.
+- `cargo test -p inkling-app --test pick_circle`: direct app-state proof that one wheel notch is one card size and a pinch changes size after a quarter of magnification. It is not end-to-end gesture-input proof.
 - `cargo test -p inkling-app --test pdf_pages`: Ctrl/Cmd zoom keys resize open PDF pages and fit them again.
 - `inkling-qa run`: `stress_180_cards_and_native_menus` covers dense layout.
 - `inkling-qa run`: `settings_persistence_roundtrip` covers persisted card density and other appearance preferences. It does not press the zoom shortcuts; use live proof when changing them.

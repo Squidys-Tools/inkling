@@ -1,8 +1,8 @@
 # Trash and restore
 
-Move to Trash archives active items and shows a toast with Undo. Undo restores exactly the item or items named by that toast. Restore returns items to active scope with a plain toast. In Trash, card date lines use the trashing/write time and read `Trashed ...`; active cards use their saved time.
+Move to Trash archives active items and shows a toast with Undo. Undo restores exactly the item or items named by that toast. Restore returns items to active scope with a plain toast and has no inverse Undo. In Trash, card date lines use the trashing/write time and read `Trashed ...`; active cards use their saved time.
 
-Trash shows archived items with Restore, Restore all, and Empty Trash. Restore all restores every archived item regardless of the kind filter currently narrowing visible rows. Empty Trash and Delete forever ask first; cancelling leaves rows intact, confirming removes them permanently. Permanent deletion cannot be undone.
+Trash shows archived items with Restore, Restore all, and Empty Trash. Restore all restores every archived item regardless of the kind filter currently narrowing visible rows. Empty Trash and Delete forever ask first; cancelling leaves rows intact, confirming removes them permanently. Permanent deletion cannot be undone. A single archived card also has Delete permanently in its card menu.
 
 ## User path
 
@@ -11,6 +11,7 @@ Trash shows archived items with Restore, Restore all, and Empty Trash. Restore a
 - Sidebar `nav-trash` opens Trash.
 - Trash controls: `trash-restore-all-btn`, `trash-empty-btn`, `confirm-delete-cancel-btn`, `confirm-delete-btn`.
 - Undo is `toast-action-btn` while the toast is visible.
+- One archived card's menu has `card-menu-delete` for permanent deletion.
 
 ## Prove it live
 
@@ -33,4 +34,4 @@ Use fixture `demo`.
 
 ## Left out
 
-Toast timing depends on frames. Advance time or inspect promptly. Permanent deletion is irreversible even in a fixture, so keep confirmation proof in disposable test libraries only. Space deletion Undo is separate coverage in [spaces](./spaces.md).
+Toast timing depends on frames. Advance time or inspect promptly. SQLite writes are queued through the persistence sink, so inspect counts again after a later step before treating them as stored proof. Permanent deletion is irreversible even in a fixture, so keep confirmation proof in disposable test libraries only. Space deletion Undo is separate coverage in [spaces](./spaces.md).

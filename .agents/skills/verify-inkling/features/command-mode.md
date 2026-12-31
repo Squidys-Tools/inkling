@@ -1,25 +1,25 @@
 # Search command mode
 
-A leading `>` in search turns the field into a command palette. Commands cover capture, navigation, view toggles, Spaces, settings, backup, Trash, and samples. Ctrl/Cmd+Shift+P opens the same mode. Enter executes the first matching command; current source has no highlighted-command selection state. Escape returns to normal search.
+A leading `>` in search turns the field into a command palette. Commands cover capture, navigation, view toggles, Spaces, settings, backup, Trash, and samples. Ctrl/Cmd+Shift+P opens the same mode. Clicking a command executes it. Source has an Enter branch for the first matching command, but free-form typed-input evidence shows Enter does not execute while the focused search field owns the key. Treat that as a product suspect or coverage gap, not as proof that keyboard execution works. Current source has no highlighted-command selection state. Escape returns to normal search.
 
 ## User path
 
 - Press Ctrl/Cmd+Shift+P or type `>` in `search-input`.
-- Filter commands by typing and execute the first match with Enter. Arrow keys do not choose a command in current source.
+- Filter commands by typing and click a command row. Arrow keys do not choose a command in current source. Focused typed Enter is currently a product suspect.
 
 ## Prove it live
 
 Use fixture `demo`.
 
 1. Press Ctrl/Cmd+Shift+P. Inspect command mode in `search_query` or the accessibility tree.
-2. Type `note` after the `>` prefix and inspect matching commands. `New untitled note` is the first match, so Enter opens a blank detail editor. Use `quick` when the intended first match is `Quick capture note` and `Capture(Note)`. A multi-word query only matches as one contiguous substring, so `new note` currently matches nothing.
-3. Press Enter. Inspect the exact first match produces its expected route or modal.
+2. Type `note` after the `>` prefix and inspect matching commands. `New untitled note` is the first match. Use `quick` when the intended first match is `Quick capture note`. A multi-word query only matches as one contiguous substring, so `new note` currently matches nothing.
+3. Press Enter and record current behavior honestly: in free-form typed input it leaves the query and modal unchanged. Then click the exact command row and inspect its expected route or modal plus cleared query.
 4. Snapshot and audit the palette before execution.
 5. Repeat one navigation command and one toggle command when changing command registration.
 
 ## Automated coverage
 
-- `inkling-qa run`: `command_palette_execution` opens the palette, filters, executes representative theme and New Space commands, and checks their effects.
+- `inkling-qa run`: `command_palette_execution` opens the palette through a real shortcut, injects command text directly, presses Enter, clicks a command, and checks their effects. It does not prove typed filtering or Enter execution while the search field keeps focus.
 - There are no dedicated current `inkling-app-state` command unit tests. Registration ordering, contiguous substring matching, disabled states, and destructive-command guards are not independently covered; say so when changing them.
 
 ## Left out

@@ -4,6 +4,8 @@ The search pill scopes to Everything, the open Pile or Trail, or Trash. Typing f
 
 Full backend search is quiet intelligence: no AI label or score appears. When the embedding model is ready, word and meaning results are fused. A color word ranks items whose measured dominant colors fit and, when the query is only color words, can bring in pictures that show those colors. Photo-subject searches can append images whose picture embeddings match what was asked for after word/semantic matches. Instant keystroke search does not run embeddings or color scans.
 
+A nonempty ordinary search outside Trash offers Save as Trail with `save-as-trail-btn`; Trash searches do not. A leading `>` is command mode instead.
+
 ## User path
 
 - Click the search pill or press Ctrl/Cmd+K, type in `search-input`, clear with `search-clear-btn` or Escape.
@@ -30,6 +32,7 @@ For imported metadata, search a tag or words from an imported note after running
 - `cargo test -p inkling-qa --test link_import`: imported folder/tag/note metadata participates in search after restart.
 - `cargo test -p inkling-app host::tests::searches_and_trails_find_a_note_by_meaning`: semantic search, Similar, and smart Trail matching through a controlled embedder.
 - `cargo test -p inkling-search`: hybrid lexical/semantic fusion, color ranking and color-only inclusion, photo-subject appending, instant-search limits, and FTS hardening.
+- `cargo test -p inkling-app --test trails`: saving a search as a Trail.
 - `inkling-qa run`: `smart_trail_live_query_edit_and_reload` covers search-backed Trails.
 
 ## Left out
