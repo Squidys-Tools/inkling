@@ -132,6 +132,7 @@ jobs:
           SOURCE_REF: ${{ github.ref_name }}
           RELEASE_TAG: ${{ steps.plan.outputs.tag }}
           RELEASE_VERSION: ${{ steps.plan.outputs.base_version }}
+          RELEASE_PRERELEASE: ${{ steps.plan.outputs.prerelease }}
           RELEASE_BRANCH: ${{ steps.plan.outputs.release_branch }}
           NEEDS_VERSION_COMMIT: ${{ steps.plan.outputs.needs_version_commit }}
           ADVANCE_MAIN: ${{ steps.plan.outputs.advance_main }}
@@ -177,9 +178,14 @@ jobs:
 
           if [[ "$ADVANCE_MAIN" == "true" ]]; then
             bump_branch="chore/version-${NEXT_MAIN_VERSION}"
+            release_changelog=$(mktemp)
+            cp CHANGELOG.md "$release_changelog"
             git -c "http.https://github.com/.extraheader=${bot_auth}" fetch origin main --depth=1
             git checkout -B "$bump_branch" origin/main
-            git checkout "$release_sha" -- CHANGELOG.md
+            cargo run --profile ci -p inkling-xtask -- release changelog-merge \
+              --source "$release_changelog" \
+              --version "$RELEASE_VERSION"
+            rm -f "$release_changelog"
             cargo run --profile ci -p inkling-xtask -- version --bump custom --custom-version "$NEXT_MAIN_VERSION"
             cargo update --workspace --offline || true
             git add VERSION Cargo.toml Cargo.lock package.json packages apps CHANGELOG.md
@@ -195,6 +201,32 @@ jobs:
             fi
             GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch --admin \
               || GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch
+          elif [[ "$RELEASE_PRERELEASE" != "true" ]]; then
+            # Sync backport release notes into main's CHANGELOG.md so getinkling.dev/changelog stays complete.
+            changelog_branch="chore/changelog-${RELEASE_VERSION}"
+            release_changelog=$(mktemp)
+            cp CHANGELOG.md "$release_changelog"
+            git -c "http.https://github.com/.extraheader=${bot_auth}" fetch origin main --depth=1
+            git checkout -B "$changelog_branch" origin/main
+            cargo run --profile ci -p inkling-xtask -- release changelog-merge \
+              --source "$release_changelog" \
+              --version "$RELEASE_VERSION"
+            rm -f "$release_changelog"
+            if ! git diff --quiet -- CHANGELOG.md; then
+              git add CHANGELOG.md
+              git commit -m "docs(changelog): add ${RELEASE_TAG} [skip ci]"
+              git -c "http.https://github.com/.extraheader=${bot_auth}" push --force -u origin "$changelog_branch"
+              pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr list --head "$changelog_branch" --base main --state open --json url --jq '.[0].url // empty')
+              if [[ -z "$pr_url" ]]; then
+                pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr create \
+                  --base main \
+                  --head "$changelog_branch" \
+                  --title "docs(changelog): add ${RELEASE_TAG}" \
+                  --body "Syncs \`${RELEASE_TAG}\` release notes from \`${RELEASE_BRANCH}\` into \`CHANGELOG.md\` for the website changelog.")
+              fi
+              GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch --admin \
+                || GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch
+            fi
           fi
 
   build:
@@ -418,7 +450,7 @@ jobs:
           fi
 
       - name: Trigger production site rebuild with fresh release metadata
-        if: steps.meta.outputs.is_latest_stable == 'true' || steps.meta.outputs.update_rolling_nightly == 'true'
+        if: needs.prepare.outputs.channel == 'stable' || steps.meta.outputs.update_rolling_nightly == 'true'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |

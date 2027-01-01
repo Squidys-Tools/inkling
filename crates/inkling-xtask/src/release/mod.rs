@@ -112,6 +112,13 @@ pub(crate) enum ReleaseCommand {
         #[arg(long)]
         version: String,
     },
+    /// Merge a `## <version>` section from another `CHANGELOG.md` into the root `CHANGELOG.md` in `SemVer` order.
+    ChangelogMerge {
+        #[arg(long)]
+        source: PathBuf,
+        #[arg(long)]
+        version: String,
+    },
     /// Render Homebrew casks and CLI formula in a cloned getinkling/homebrew-tap repo.
     Homebrew {
         #[arg(long)]
@@ -153,6 +160,14 @@ pub(crate) fn run(root: &Path, action: ReleaseCommand) -> Result<(), TaskError> 
                 println!("Added CHANGELOG.md entry for {version}");
             } else {
                 println!("CHANGELOG.md already up to date for {version}");
+            }
+            Ok(())
+        }
+        ReleaseCommand::ChangelogMerge { source, version } => {
+            if changelog::merge_changelog_section(root, &source, &version)? {
+                println!("Merged CHANGELOG.md section for {version}");
+            } else {
+                println!("CHANGELOG.md already contains {version}");
             }
             Ok(())
         }

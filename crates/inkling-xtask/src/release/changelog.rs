@@ -10,6 +10,7 @@ use super::plan::SemVer;
 use crate::TaskError;
 
 const MAX_ITEMS_PER_RELEASE: usize = 25;
+const INTERNAL_SCOPES: &[&str] = &["ci", "demo", "deps", "release", "site", "verify"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ChangeKind {
@@ -28,8 +29,8 @@ impl ChangeKind {
     }
 }
 
-/// Generates and prepends a `## <version>` section in `CHANGELOG.md` when missing.
-/// Returns `Ok(true)` if `CHANGELOG.md` was modified, `Ok(false)` if the section already exists.
+/// Generates and inserts a `## <version>` section in `CHANGELOG.md` in descending `SemVer` order
+/// when missing. Returns `Ok(true)` if `CHANGELOG.md` was modified.
 pub(crate) fn ensure_changelog_entry(
     root: &Path,
     version: &str,
@@ -55,7 +56,39 @@ pub(crate) fn ensure_changelog_entry(
     let prev_tag = previous_stable_tag(&ver, existing_tags);
     let subjects = commit_subjects_since(root, prev_tag.as_deref())?;
     let section = render_changelog_section(&target_core, &subjects);
-    let updated = insert_changelog_section(&current, &section);
+    let updated = insert_changelog_section(&current, &ver, &section);
+    fs::write(&changelog_path, updated)?;
+    Ok(true)
+}
+
+/// Copies a single `## <version>` section from `source_path` into `root/CHANGELOG.md` in
+/// descending `SemVer` order if not already present.
+pub(crate) fn merge_changelog_section(
+    root: &Path,
+    source_path: &Path,
+    version: &str,
+) -> Result<bool, TaskError> {
+    let ver = SemVer::parse(version)?;
+    if ver.is_prerelease() {
+        return Ok(false);
+    }
+    let target_core = ver.core();
+    let source = fs::read_to_string(source_path)?;
+    let Some(section) = extract_version_section(&source, &target_core) else {
+        return Ok(false);
+    };
+
+    let changelog_path = root.join("CHANGELOG.md");
+    let current = if changelog_path.is_file() {
+        fs::read_to_string(&changelog_path)?
+    } else {
+        "# Changelog\n".to_owned()
+    };
+    if has_version_heading(&current, &target_core) {
+        return Ok(false);
+    }
+
+    let updated = insert_changelog_section(&current, &ver, &section);
     fs::write(&changelog_path, updated)?;
     Ok(true)
 }
@@ -67,6 +100,36 @@ fn has_version_heading(markdown: &str, version_core: &str) -> bool {
         let trimmed = line.trim();
         trimmed == plain || trimmed == with_v
     })
+}
+
+fn extract_version_section(markdown: &str, version_core: &str) -> Option<String> {
+    let plain = format!("## {version_core}");
+    let with_v = format!("## v{version_core}");
+    let mut collecting = false;
+    let mut lines = Vec::new();
+    for line in markdown.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("## ") {
+            if collecting {
+                break;
+            }
+            if trimmed == plain || trimmed == with_v {
+                collecting = true;
+            }
+        }
+        if collecting {
+            lines.push(line);
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    let mut section = lines.join("\n");
+    section.push('\n');
+    Some(section)
 }
 
 fn previous_stable_tag(target: &SemVer, existing_tags: &HashSet<String>) -> Option<String> {
@@ -105,24 +168,45 @@ fn commit_subjects_since(root: &Path, prev_tag: Option<&str>) -> Result<Vec<Stri
         .collect())
 }
 
+fn strip_pr_suffix(text: &str) -> &str {
+    let trimmed = text.trim();
+    if let Some(without_paren) = trimmed.strip_suffix(')')
+        && let Some((prefix, pr_part)) = without_paren.rsplit_once(" (#")
+        && !pr_part.is_empty()
+        && pr_part.bytes().all(|b| b.is_ascii_digit())
+    {
+        return prefix.trim_end();
+    }
+    trimmed
+}
+
 fn classify_commit(subject: &str) -> Option<(ChangeKind, String)> {
     let cleaned = subject.replace("[skip ci]", "");
     let trimmed = cleaned.trim();
     let (prefix, rest) = trimmed.split_once(':')?;
-    let kind_raw = prefix
-        .split('(')
-        .next()
-        .unwrap_or(prefix)
-        .trim_end_matches('!')
-        .trim()
-        .to_ascii_lowercase();
-    let kind = match kind_raw.as_str() {
+
+    let prefix_clean = prefix.trim_end_matches('!').trim();
+    let (kind_raw, scope_raw) = match prefix_clean.split_once('(') {
+        Some((k, s)) => (k.trim(), Some(s.trim_end_matches(')').trim())),
+        None => (prefix_clean, None),
+    };
+    if let Some(scope) = scope_raw {
+        let scopes_internal = scope
+            .split(',')
+            .map(|part| part.trim().to_ascii_lowercase())
+            .all(|part| INTERNAL_SCOPES.contains(&part.as_str()));
+        if scopes_internal {
+            return None;
+        }
+    }
+
+    let kind = match kind_raw.to_ascii_lowercase().as_str() {
         "feat" => ChangeKind::New,
         "fix" => ChangeKind::Fixed,
         "perf" => ChangeKind::Faster,
         _ => return None,
     };
-    let summary = rest.trim();
+    let summary = strip_pr_suffix(rest);
     if summary.is_empty() {
         return None;
     }
@@ -164,20 +248,62 @@ fn render_changelog_section(version_core: &str, subjects: &[String]) -> String {
     out
 }
 
-fn insert_changelog_section(existing: &str, section: &str) -> String {
+fn parse_section_heading_version(line: &str) -> Option<SemVer> {
+    let rest = line.trim().strip_prefix("## ")?.trim();
+    SemVer::parse(rest).ok().filter(|v| !v.is_prerelease())
+}
+
+fn insert_changelog_section(existing: &str, target_ver: &SemVer, section: &str) -> String {
     let trimmed = existing.trim_start();
-    if let Some(rest) = trimmed.strip_prefix("# Changelog") {
-        let remainder = rest.trim_start_matches(['\r', '\n']);
-        if remainder.is_empty() {
-            return format!("# Changelog\n\n{section}");
+    let body = trimmed
+        .strip_prefix("# Changelog")
+        .map_or(trimmed, |rest| rest.trim_start_matches(['\r', '\n']));
+    if body.is_empty() {
+        return format!("# Changelog\n\n{section}");
+    }
+
+    // Split existing body into `## ...` blocks while preserving order.
+    let mut blocks: Vec<(Option<SemVer>, String)> = Vec::new();
+    let mut cur_ver: Option<SemVer> = None;
+    let mut cur_lines: Vec<&str> = Vec::new();
+    for line in body.lines() {
+        if line.trim_start().starts_with("## ") {
+            if !cur_lines.is_empty() {
+                blocks.push((cur_ver.take(), join_block(&cur_lines)));
+                cur_lines.clear();
+            }
+            cur_ver = parse_section_heading_version(line);
         }
-        return format!("# Changelog\n\n{section}\n{remainder}");
+        cur_lines.push(line);
     }
-    if trimmed.is_empty() {
-        format!("# Changelog\n\n{section}")
-    } else {
-        format!("# Changelog\n\n{section}\n{trimmed}")
+    if !cur_lines.is_empty() {
+        blocks.push((cur_ver, join_block(&cur_lines)));
     }
+
+    let insert_idx = blocks
+        .iter()
+        .position(|(ver, _)| ver.as_ref().is_some_and(|v| target_ver > v))
+        .unwrap_or(blocks.len());
+    blocks.insert(insert_idx, (Some(target_ver.clone()), section.to_owned()));
+
+    let mut out = String::from("# Changelog\n\n");
+    for (idx, (_, block)) in blocks.iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        out.push_str(block);
+    }
+    out
+}
+
+fn join_block(lines: &[&str]) -> String {
+    let mut end = lines.len();
+    while end > 0 && lines[end - 1].trim().is_empty() {
+        end -= 1;
+    }
+    let mut joined = lines[..end].join("\n");
+    joined.push('\n');
+    joined
 }
 
 #[cfg(test)]
@@ -185,19 +311,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classifies_conventional_commits_and_skips_noise() {
+    fn classifies_user_facing_commits_strips_pr_numbers_and_skips_internal_scopes() {
         assert_eq!(
             classify_commit("feat(app): zoom a PDF and jump between its pages (#1600)"),
             Some((
                 ChangeKind::New,
-                "Zoom a PDF and jump between its pages (#1600).".to_owned()
+                "Zoom a PDF and jump between its pages.".to_owned()
             ))
         );
         assert_eq!(
-            classify_commit("fix(release)!: publish the Windows installer again"),
+            classify_commit("fix!: keep saved addresses out of the log (#1603)"),
             Some((
                 ChangeKind::Fixed,
-                "Publish the Windows installer again.".to_owned()
+                "Keep saved addresses out of the log.".to_owned()
             ))
         );
         assert_eq!(
@@ -207,27 +333,53 @@ mod tests {
                 "Speed up FTS5 query ranking.".to_owned()
             ))
         );
+        assert_eq!(
+            classify_commit("feat(site): migrate marketing site to Cloudflare (#1634)"),
+            None
+        );
+        assert_eq!(
+            classify_commit("perf(release): parallelize ThinLTO codegen (#1580)"),
+            None
+        );
         assert_eq!(classify_commit("chore(release): bump main to 0.4.0"), None);
-        assert_eq!(classify_commit("ci: split workflows"), None);
     }
 
     #[test]
-    fn inserts_new_release_section_below_header_without_clobbering_existing() {
-        let existing = "# Changelog\n\n## 0.3.0\n\n- **New**: Native app.\n";
+    fn inserts_sections_in_descending_semver_order_including_backports() {
+        let existing = "# Changelog\n\n## 0.4.0\n\n- **New**: Big release.\n\n## 0.3.0\n\n- **New**: Native app.\n";
         let section = render_changelog_section(
-            "0.4.0",
-            &[
-                "feat(reader): add footnote numbering (#1631)".to_owned(),
-                "fix(sync): retry failed uploads (#1640)".to_owned(),
-                "chore(deps): bump serde".to_owned(),
-            ],
+            "0.3.1",
+            &["fix(sync): retry failed uploads (#1640)".to_owned()],
         );
-        let merged = insert_changelog_section(existing, &section);
-        assert!(merged.starts_with(
-            "# Changelog\n\n## 0.4.0\n\n- **New**: Add footnote numbering (#1631).\n- **Fixed**: Retry failed uploads (#1640).\n\n## 0.3.0\n"
-        ));
-        assert!(has_version_heading(&merged, "0.4.0"));
-        assert!(has_version_heading(&merged, "0.3.0"));
+        let ver = SemVer::parse("0.3.1").expect("parse");
+        let merged = insert_changelog_section(existing, &ver, &section);
+        let idx_040 = merged.find("## 0.4.0").expect("0.4.0");
+        let idx_031 = merged.find("## 0.3.1").expect("0.3.1");
+        let idx_030 = merged.find("## 0.3.0").expect("0.3.0");
+        assert!(idx_040 < idx_031 && idx_031 < idx_030, "{merged}");
+    }
+
+    #[test]
+    fn merges_single_version_section_from_backport_changelog() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        fs::write(
+            tmp.path().join("CHANGELOG.md"),
+            "# Changelog\n\n## 0.4.0\n\n- **New**: Next minor.\n\n## 0.3.0\n\n- **New**: Base.\n",
+        )
+        .expect("write main");
+        let backport_file = tmp.path().join("backport.md");
+        fs::write(
+            &backport_file,
+            "# Changelog\n\n## 0.3.1\n\n- **Fixed**: Backport fix.\n\n## 0.3.0\n\n- **New**: Base.\n",
+        )
+        .expect("write backport");
+
+        assert!(merge_changelog_section(tmp.path(), &backport_file, "0.3.1").expect("merge"));
+        assert!(!merge_changelog_section(tmp.path(), &backport_file, "0.3.1").expect("idempotent"));
+        let result = fs::read_to_string(tmp.path().join("CHANGELOG.md")).expect("read");
+        assert!(result.contains("## 0.3.1\n\n- **Fixed**: Backport fix.\n"));
+        assert!(result.find("## 0.4.0") < result.find("## 0.3.1"));
+        assert!(result.find("## 0.3.1") < result.find("## 0.3.0"));
     }
 
     #[test]
