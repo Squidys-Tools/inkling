@@ -1,4 +1,8 @@
-//! Pure-Rust PDF inspection crate for metadata, page counts, and bounded text extraction.
+//! Pure-Rust PDF crate: metadata, page counts, bounded text extraction and drawing pages.
+
+mod pages;
+
+pub use pages::{Drawn, Pages};
 
 use lopdf::{Document, Object};
 use std::io::{BufReader, Read};
@@ -47,8 +51,9 @@ pub struct ExtractedPdf {
     pub scanned_pages: Vec<Vec<u8>>,
 }
 
-/// Reads a PDF from any [`Read`] stream via a [`BufReader`] enforcing [`MAX_PDF_BYTES`],
-/// then extracts metadata, page count, and bounded searchable text.
+/// Reads a bounded PDF from any [`Read`] stream and extracts metadata and text.
+///
+/// Buffers through [`BufReader`] and enforces [`MAX_PDF_BYTES`] before parsing.
 ///
 /// # Errors
 /// Returns [`PdfError`] if reading fails, the PDF exceeds [`MAX_PDF_BYTES`], or parsing fails.
@@ -84,8 +89,9 @@ fn extract_pdf_with_budget(bytes: &[u8], max_chars: usize) -> Result<ExtractedPd
     extract_pdf_with_limits(bytes, MAX_PDF_BYTES, MAX_PDF_PAGES, max_chars)
 }
 
-/// Extracts PDF metadata and searchable text while enforcing explicit byte, page-count,
-/// and extracted-text limits against parser bombs.
+/// Extracts PDF metadata and searchable text while enforcing explicit safety limits.
+///
+/// Bounds input byte size, page count, object count, and extracted characters against parser bombs.
 ///
 /// # Errors
 /// Returns [`PdfError`] if the PDF exceeds any configured limit or fails to parse.
@@ -113,19 +119,7 @@ pub fn extract_pdf_with_limits(
         });
     }
     let page_count = u32::try_from(pages.len()).unwrap_or(u32::MAX);
-
-    let mut metadata = PdfMetadata {
-        page_count,
-        ..Default::default()
-    };
-
-    if let Ok(info_ref) = doc.trailer.get(b"Info")
-        && let Ok(info_dict) = doc.dereference(info_ref).and_then(|(_, obj)| obj.as_dict())
-    {
-        metadata.title = read_pdf_string(info_dict.get(b"Title").ok());
-        metadata.author = read_pdf_string(info_dict.get(b"Author").ok());
-        metadata.subject = read_pdf_string(info_dict.get(b"Subject").ok());
-    }
+    let metadata = extract_pdf_metadata(&doc, page_count);
 
     let estimated_text_cap = pages.len().saturating_mul(2048).min(max_chars);
     let mut text = String::with_capacity(estimated_text_cap);
@@ -163,6 +157,21 @@ pub fn extract_pdf_with_limits(
         text,
         scanned_pages,
     })
+}
+
+fn extract_pdf_metadata(doc: &Document, page_count: u32) -> PdfMetadata {
+    let mut metadata = PdfMetadata {
+        page_count,
+        ..Default::default()
+    };
+    if let Ok(info_ref) = doc.trailer.get(b"Info")
+        && let Ok(info_dict) = doc.dereference(info_ref).and_then(|(_, obj)| obj.as_dict())
+    {
+        metadata.title = read_pdf_string(info_dict.get(b"Title").ok());
+        metadata.author = read_pdf_string(info_dict.get(b"Author").ok());
+        metadata.subject = read_pdf_string(info_dict.get(b"Subject").ok());
+    }
+    metadata
 }
 
 /// The largest JPEG drawn on a page, which on a scanned page is the page itself.
@@ -233,9 +242,110 @@ fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
+/// ASCII fast path for [`append_cleaned_pdf_text_bounded`] pushing whole printable word slices.
+fn append_cleaned_pdf_text_bounded_ascii(out: &mut String, raw: &str, max_bytes: usize) -> bool {
+    let bytes = raw.as_bytes();
+    let len = bytes.len();
+    let mut page_has_content = false;
+    let mut line_has_content = false;
+    let mut pending_space = false;
+    let mut pending_newlines = 0_u8;
+    let mut i = 0_usize;
+
+    while i < len {
+        let b = bytes[i];
+        if b == b'\r' {
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if page_has_content {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            i += 1;
+            while i < len
+                && ((bytes[i] < 0x20 && !matches!(bytes[i], b'\n' | b'\r' | b'\t'))
+                    || bytes[i] == 0x7F)
+            {
+                i += 1;
+            }
+            if i < len && bytes[i] == b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'\n' {
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if page_has_content {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            i += 1;
+            continue;
+        }
+        if b == b' ' || b == b'\t' {
+            if line_has_content {
+                pending_space = true;
+            }
+            i += 1;
+            while i < len && (bytes[i] == b' ' || bytes[i] == b'\t') {
+                i += 1;
+            }
+            continue;
+        }
+        if b < 0x20 || b == 0x7F {
+            i += 1;
+            continue;
+        }
+
+        let start = i;
+        i += 1;
+        while i < len && bytes[i] > 0x20 && bytes[i] != 0x7F {
+            i += 1;
+        }
+
+        let sep: &str = if !page_has_content {
+            if out.is_empty() { "" } else { "\n\n" }
+        } else if !line_has_content {
+            if pending_newlines >= 2 { "\n\n" } else { "\n" }
+        } else if pending_space {
+            " "
+        } else {
+            ""
+        };
+
+        let word_len = i - start;
+        let needed = sep.len() + word_len;
+        if out.len().saturating_add(needed) > max_bytes {
+            if out.len().saturating_add(sep.len()) >= max_bytes {
+                return true;
+            }
+            let avail = max_bytes - out.len() - sep.len();
+            if avail > 0 {
+                out.push_str(sep);
+                out.push_str(&raw[start..start + avail]);
+            }
+            return true;
+        }
+        out.push_str(sep);
+        out.push_str(&raw[start..i]);
+        page_has_content = true;
+        line_has_content = true;
+        pending_space = false;
+        pending_newlines = 0;
+    }
+
+    out.len() >= max_bytes
+}
+
 /// Streams cleaned PDF text directly into `out` up to `max_bytes`, returning `true`
 /// when the byte budget was exhausted and remaining pages can be skipped.
 fn append_cleaned_pdf_text_bounded(out: &mut String, raw: &str, max_bytes: usize) -> bool {
+    if raw.is_ascii() {
+        return append_cleaned_pdf_text_bounded_ascii(out, raw, max_bytes);
+    }
     let mut page_has_content = false;
     let mut line_has_content = false;
     let mut pending_space = false;

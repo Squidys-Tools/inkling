@@ -21,7 +21,7 @@ const QUESTIONS = [
   ],
   [
     "Does it work offline?",
-    "Yes. Local search, embeddings, OCR, reader mode, and Smart Spaces all run on your machine. Network access is only used when you save a link, play remote embeds, or check for updates.",
+    "Yes. Local search, embeddings, OCR, reader mode, and Trails all run on your machine. Network access is only used when you save a link, play remote embeds, or check for updates.",
   ],
   [
     "Can I save straight from my browser?",
@@ -99,7 +99,10 @@ const styles = stylex.create({
   },
   content: {
     display: "grid",
-    gridTemplateColumns: { default: "minmax(0, 1fr) minmax(0, 1.55fr)", [narrow]: "minmax(0, 1fr)" },
+    gridTemplateColumns: {
+      default: "minmax(0, 1fr) minmax(0, 1.55fr)",
+      [narrow]: "minmax(0, 1fr)",
+    },
     columnGap: { default: "64px", [wide]: "40px" },
     rowGap: { default: "32px", [narrow]: "28px" },
     alignItems: "start",

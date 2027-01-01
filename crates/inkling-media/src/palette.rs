@@ -1,6 +1,5 @@
 use crate::thumbnail::validate_dimensions;
 use image::{DynamicImage, GenericImageView};
-use std::borrow::Cow;
 
 const COLOR_FAMILIES: [&str; 12] = [
     "black", "white", "gray", "red", "brown", "orange", "yellow", "green", "teal", "blue",
@@ -18,7 +17,7 @@ pub struct ColorCoverage {
 }
 
 /// Extracts dominant hex swatches (up to `max_swatches`) and color-family coverages
-/// from a downsampled copy of `img` for color search and card accents.
+/// from a downsampled sample grid of `img` for color search and card accents.
 #[must_use]
 pub fn analyze_colors(
     img: &DynamicImage,
@@ -28,22 +27,28 @@ pub fn analyze_colors(
     if validate_dimensions(w, h).is_err() {
         return (Vec::new(), Vec::new());
     }
-    let sampled: Cow<'_, DynamicImage> = if w <= 64 && h <= 64 {
-        Cow::Borrowed(img)
-    } else {
-        Cow::Owned(img.thumbnail(64, 64))
-    };
 
     let mut total_visible = 0u64;
     let mut family_counts = [0u64; COLOR_FAMILIES.len()];
     let mut bucket_counts = [0u64; BUCKET_COUNT];
 
-    accumulate_pixels(
-        sampled.as_ref(),
-        &mut total_visible,
-        &mut family_counts,
-        &mut bucket_counts,
-    );
+    if w <= 64 && h <= 64 {
+        accumulate_pixels(
+            img,
+            &mut total_visible,
+            &mut family_counts,
+            &mut bucket_counts,
+        );
+    } else {
+        accumulate_pixels_strided(
+            img,
+            w,
+            h,
+            &mut total_visible,
+            &mut family_counts,
+            &mut bucket_counts,
+        );
+    }
 
     if total_visible == 0 {
         return (Vec::new(), Vec::new());
@@ -52,6 +57,103 @@ pub fn analyze_colors(
     let swatches = build_swatches(&bucket_counts, max_swatches);
     let coverages = build_coverages(&family_counts, total_visible);
     (swatches, coverages)
+}
+
+#[inline]
+const fn classify_luma_index(v: u8) -> usize {
+    if v <= 45 {
+        0 // black
+    } else if v >= 220 {
+        1 // white
+    } else {
+        2 // gray
+    }
+}
+
+#[inline]
+const fn luma_bucket_index(v: u8) -> usize {
+    let q = (v >> 5) as usize;
+    (q << 6) | (q << 3) | q
+}
+
+#[inline]
+fn sample_grid_dims(w: u32, h: u32) -> (usize, usize) {
+    let max_dim = w.max(h);
+    let sw = ((u64::from(w) * 64) / u64::from(max_dim)).max(1);
+    let sh = ((u64::from(h) * 64) / u64::from(max_dim)).max(1);
+    #[allow(clippy::cast_possible_truncation)]
+    (sw as usize, sh as usize)
+}
+
+fn accumulate_pixels_strided(
+    img: &DynamicImage,
+    width: u32,
+    height: u32,
+    total_visible: &mut u64,
+    family_counts: &mut [u64; COLOR_FAMILIES.len()],
+    bucket_counts: &mut [u64; BUCKET_COUNT],
+) {
+    let (sw, sh) = sample_grid_dims(width, height);
+    let wu = width as usize;
+    let hu = height as usize;
+    let mut xs = [0usize; 64];
+    for (i, slot) in xs.iter_mut().take(sw).enumerate() {
+        *slot = (i * wu) / sw;
+    }
+    match img {
+        DynamicImage::ImageRgba8(rgba) => {
+            let raw = rgba.as_raw();
+            let row_stride = wu * 4;
+            for sy in 0..sh {
+                let row_off = ((sy * hu) / sh) * row_stride;
+                for &px_x in &xs[..sw] {
+                    let off = row_off + px_x * 4;
+                    let alpha = raw[off + 3];
+                    if alpha < 128 {
+                        continue;
+                    }
+                    let red = raw[off];
+                    let green = raw[off + 1];
+                    let blue = raw[off + 2];
+                    *total_visible += 1;
+                    family_counts[classify_rgb_index(red, green, blue)] += 1;
+                    bucket_counts[rgb_bucket_index(red, green, blue)] += 1;
+                }
+            }
+        }
+        DynamicImage::ImageRgb8(rgb) => {
+            let raw = rgb.as_raw();
+            let row_stride = wu * 3;
+            *total_visible += (sw * sh) as u64;
+            for sy in 0..sh {
+                let row_off = ((sy * hu) / sh) * row_stride;
+                for &px_x in &xs[..sw] {
+                    let off = row_off + px_x * 3;
+                    let red = raw[off];
+                    let green = raw[off + 1];
+                    let blue = raw[off + 2];
+                    family_counts[classify_rgb_index(red, green, blue)] += 1;
+                    bucket_counts[rgb_bucket_index(red, green, blue)] += 1;
+                }
+            }
+        }
+        DynamicImage::ImageLuma8(luma) => {
+            let raw = luma.as_raw();
+            *total_visible += (sw * sh) as u64;
+            for sy in 0..sh {
+                let row_off = ((sy * hu) / sh) * wu;
+                for &px_x in &xs[..sw] {
+                    let val = raw[row_off + px_x];
+                    family_counts[classify_luma_index(val)] += 1;
+                    bucket_counts[luma_bucket_index(val)] += 1;
+                }
+            }
+        }
+        other => {
+            let thumb = other.thumbnail(64, 64);
+            accumulate_pixels(&thumb, total_visible, family_counts, bucket_counts);
+        }
+    }
 }
 
 fn accumulate_pixels(
@@ -84,8 +186,8 @@ fn accumulate_pixels(
             let raw = luma.as_raw();
             *total_visible += raw.len() as u64;
             for &v in raw {
-                family_counts[classify_rgb_index(v, v, v)] += 1;
-                bucket_counts[rgb_bucket_index(v, v, v)] += 1;
+                family_counts[classify_luma_index(v)] += 1;
+                bucket_counts[luma_bucket_index(v)] += 1;
             }
         }
         other => {
@@ -115,9 +217,16 @@ fn build_swatches(bucket_counts: &[u64; BUCKET_COUNT], max_swatches: usize) -> V
             buckets.push((idx, count));
         }
     }
-    buckets.sort_by_key(|&(idx, count)| (std::cmp::Reverse(count), idx));
-
+    let cmp_bucket = |&(a_idx, a_cnt): &(usize, u64), &(b_idx, b_cnt): &(usize, u64)| {
+        b_cnt.cmp(&a_cnt).then_with(|| a_idx.cmp(&b_idx))
+    };
     let take_count = capped_swatches.min(buckets.len());
+    if take_count < buckets.len() {
+        buckets.select_nth_unstable_by(take_count, cmp_bucket);
+        buckets.truncate(take_count);
+    }
+    buckets.sort_unstable_by(cmp_bucket);
+
     let mut swatches = Vec::with_capacity(take_count);
     for &(idx, _) in &buckets[..take_count] {
         let (r, g, b) = bucket_center_rgb(idx);
@@ -162,11 +271,9 @@ fn format_hex_rgb(r: u8, g: u8, b: u8) -> String {
         HEX_DIGITS[usize::from(b >> 4)],
         HEX_DIGITS[usize::from(b & 0x0F)],
     ];
-    let mut out = String::with_capacity(7);
-    for byte in bytes {
-        out.push(char::from(byte));
-    }
-    out
+    std::str::from_utf8(&bytes)
+        .expect("hex rgb bytes are valid ASCII")
+        .to_owned()
 }
 
 #[must_use]
@@ -188,27 +295,19 @@ const fn bucket_center_rgb(idx: usize) -> (u8, u8, u8) {
 /// Near-neutral pixels (low RGB chroma `delta < 0.08`) are routed directly into
 /// `black`, `gray`, or `white` by lightness so HSL saturation amplification near
 /// the dark and light extremes never misclassifies off-whites or charcoals as hues.
+#[inline]
 #[must_use]
 pub const fn classify_rgb(red: u8, green: u8, blue: u8) -> &'static str {
     COLOR_FAMILIES[classify_rgb_index(red, green, blue)]
 }
 
+#[inline]
 #[must_use]
 const fn classify_rgb_index(red: u8, green: u8, blue: u8) -> usize {
-    let max_c = if red >= green {
-        if red >= blue { red } else { blue }
-    } else if green >= blue {
-        green
-    } else {
-        blue
-    };
-    let min_c = if red <= green {
-        if red <= blue { red } else { blue }
-    } else if green <= blue {
-        green
-    } else {
-        blue
-    };
+    let max_rg = if red >= green { red } else { green };
+    let min_rg = if red <= green { red } else { green };
+    let max_c = if max_rg >= blue { max_rg } else { blue };
+    let min_c = if min_rg <= blue { min_rg } else { blue };
     let delta = (max_c - min_c) as i32;
     let sum = (max_c as u16) + (min_c as u16);
 
@@ -230,42 +329,51 @@ const fn classify_rgb_index(red: u8, green: u8, blue: u8) -> usize {
     if sum >= 460 && delta <= 30 {
         return 1; // white
     }
-    // saturation = delta / (255 - |sum - 255|) < 0.15
+    // saturation = delta / (255 - |sum - 255|) < 0.15 <=> 20 * delta < 3 * sat_denom
     let sat_denom = (255 - sum.abs_diff(255)) as i32;
-    if delta * 100 < 15 * sat_denom {
+    if delta * 20 < 3 * sat_denom {
         return 2; // gray
     }
 
-    // Hue scaled by `delta`: hue_scaled = hue_degrees * delta in [0, 360 * delta).
-    let hue_scaled = if max_c == red {
-        let h = 60 * ((green as i32) - (blue as i32));
-        if h < 0 { h + 360 * delta } else { h }
-    } else if max_c == green {
-        60 * ((blue as i32) - (red as i32)) + 120 * delta
-    } else {
-        60 * ((red as i32) - (green as i32)) + 240 * delta
-    };
-
-    if hue_scaled < 15 * delta || hue_scaled >= 345 * delta {
-        3 // red
-    } else if hue_scaled < 42 * delta {
-        if sum <= 178 {
-            4 // brown (lightness < 0.35)
+    // Dispatch directly by dominant channel sector (at most 2 integer comparisons per sector).
+    if max_c == red {
+        let diff = (green as i32) - (blue as i32);
+        if diff >= 0 {
+            if diff * 4 < delta {
+                3 // red (hue < 15)
+            } else if diff * 10 < 7 * delta {
+                if sum <= 178 { 4 } else { 5 } // brown / orange (15 <= hue < 42)
+            } else {
+                6 // yellow (42 <= hue <= 60)
+            }
         } else {
-            5 // orange
+            let nd = -diff;
+            if nd * 4 <= delta {
+                3 // red (hue >= 345)
+            } else if nd * 12 <= 11 * delta {
+                11 // pink (305 <= hue < 345)
+            } else {
+                10 // purple (300 <= hue < 305)
+            }
         }
-    } else if hue_scaled < 68 * delta {
-        6 // yellow
-    } else if hue_scaled < 160 * delta {
-        7 // green
-    } else if hue_scaled < 200 * delta {
-        8 // teal
-    } else if hue_scaled < 255 * delta {
-        9 // blue
-    } else if hue_scaled < 305 * delta {
-        10 // purple
+    } else if max_c == green {
+        let diff = (blue as i32) - (red as i32);
+        if diff * 15 < -13 * delta {
+            6 // yellow (60 <= hue < 68)
+        } else if diff * 3 < 2 * delta {
+            7 // green (68 <= hue < 160)
+        } else {
+            8 // teal (160 <= hue <= 180)
+        }
     } else {
-        11 // pink
+        let diff = (red as i32) - (green as i32);
+        if diff * 3 < -2 * delta {
+            8 // teal (180 <= hue < 200)
+        } else if diff * 4 < delta {
+            9 // blue (200 <= hue < 255)
+        } else {
+            10 // purple (255 <= hue <= 300)
+        }
     }
 }
 

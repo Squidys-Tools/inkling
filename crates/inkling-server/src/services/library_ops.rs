@@ -73,7 +73,10 @@ pub(crate) async fn handle_import_links(
     .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
 
     let batch = report.batch.unwrap_or_default();
-    if let Some(source) = source {
+    // An import that added nothing leaves the last one's Undo in place.
+    if let Some(source) = source
+        && !batch.is_empty()
+    {
         let meta = json!({
             "batch": batch,
             "from": source,

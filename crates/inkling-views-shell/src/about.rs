@@ -1,6 +1,6 @@
 //! Native About Inkling panel triggered from macOS `Inkling -> About Inkling` or Help menu.
 
-use inkling_rune_kit::{BlotTone, InklingTokens, blot_figure_el, hairline, icons};
+use inkling_rune_kit::{InklingTokens, hairline, icons};
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
@@ -25,13 +25,13 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .justify_between()
                 .child(
                     text("About Inkling")
-                        .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
                         .color(t.ink_strong),
                 )
                 .child(
                     IconButton::new(&icons::CLOSE)
                         .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .label("Close About Inkling")
                         .on_press(InklingApp::close_modal)
                         .build(k)
@@ -44,13 +44,7 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .items_center()
                 .py(10.0)
                 .gap(10.0)
-                .child(blot_figure_el(
-                    &s.mascot,
-                    s.clock_secs,
-                    64.0,
-                    &t,
-                    BlotTone::Theme,
-                ))
+                .child(s.blot.figure_el(&s.mascot, s.clock_secs, 64.0, &t))
                 .child(
                     text("Inkling")
                         .font(inkling_rune_kit::sized(k.ty.body_medium, 21.0))
@@ -61,12 +55,12 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                         "Version {} · MIT License",
                         env!("CARGO_PKG_VERSION")
                     ))
-                    .font(inkling_rune_kit::sized(k.ty.mono, 12.0))
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.5))
                     .color(t.muted),
                 )
                 .child(
-                    text("Native GPU desktop library built with Anomaly Rune and SQLite FTS5.")
-                        .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                    text("Your personal library for articles, notes, quotes, books, and files.")
+                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
                         .color(t.ink_soft)
                         .wrap(),
                 ),
@@ -80,7 +74,7 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .child(
                     Button::new("Open Source Licenses")
                         .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(|app: &mut InklingApp| app.open_settings(SettingsTab::OpenSource))
                         .build(k)
                         .key("about-licenses-btn"),
@@ -88,7 +82,7 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .child(
                     Button::new("Done")
                         .variant(ButtonVariant::Submit)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(InklingApp::close_modal)
                         .build(k)
                         .key("about-done-btn"),

@@ -1,6 +1,7 @@
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
+import ogMeadow from "../media/og-meadow.jpg?url&no-inline";
 
-// Vercel names the production domain at build time. Without it, as in local
+// CI names the production domain at build time. Without it, as in local
 // builds, share links stay relative and no sitemap is written.
 const origin = import.meta.env.VITE_SITE_URL;
 
@@ -41,6 +42,6 @@ export function seo({
   };
 }
 
-export const shareImage = `${origin}/og-meadow.jpg`;
+export const shareImage = `${origin}${ogMeadow}`;
 export const shareImageAlt =
   "inkling: finally, you can just find it. Two pictures float above a meadow at sunset beside the ink blot mascot.";

@@ -1,36 +1,26 @@
 # Updates
 
-Settings > Updates shows the running version, its channel, a manual **Check for updates** action, the opt-in **Automatic updates** switch, and, under **Advanced**, the **Update channel** choice. Status: **panel driven** on Linux and Windows in the unpackaged app, where its controls are present and disabled. The real check, download and install path is **verified-unreachable** in this routine harness; see below.
+Settings, Updates shows Stable/Beta channel choice, automatic updates, current status, Check now, download progress, Cancel download, and Restart to update when staged. The sidebar can show an update row. Failed installs warn that the previous update did not apply. Builds that cannot replace themselves direct the user to the download page instead of offering a broken install button. A nightly packaged by the release workflow carries its own build version for update comparison; the workspace version is only the fallback.
 
-## Sub-features
+## User path
 
-- `updates-panel` the Settings rail has an **Updates** section with current version and status.
-- `updates-check` **Check for updates** asks the feed once; inkling also checks once each time it opens, never on a schedule.
-- `updates-channel` **Alpha** (`latest`) is the regular product; **Nightly** (`nightly`) accepts only newer nightly versions. Switching back to Alpha never downgrades.
-- `updates-automatic` **Automatic updates** is off by default. When on, a successful check that finds an acceptable update starts the same verified download at once; turning it on while one is already available does the same.
-- `updates-install` installation never runs in the middle of a session. A verified download installs as inkling quits; automatic installation does not relaunch the app.
+- Settings, Updates, or `app.updates` native-menu action.
+- Channel radios: `update-channel-Stable`, `update-channel-Beta`; action buttons: `settings-update-action-btn`, `settings-update-cancel-btn`, `settings-check-updates-btn`.
 
-## How to get to it (user POV)
+## Prove it live
 
-- Choose **Settings**, then **Updates**. By default, checking, downloading, canceling and installing are separate user actions. Automatic updates only changes when the download starts; it never installs mid-session.
-- An unpackaged build (`bun run dev:app`) always runs Nightly and ignores the saved channel because the installed app can share the library's `updates.json`.
+Do not contact the real update feed or install over a real app. Free-form MCP proves static controls only.
 
-## Driving it through the app
+1. Open Settings, Updates. Inspect channel radios, automatic toggle, status text, and Check now. Snapshot and audit.
+2. Toggle channel/automatic updates and inspect state.
+3. Use the host and updater tests below for staged update state transitions.
 
-Preconditions: seeded desktop run, `doctor` shows no FAIL.
+## Automated coverage
 
-- `$I command openSettings`, then `$I command click control=settings-updates` → route `/?settings=updates`.
-- Read `$I state`: `update-channel` is listed only once `click control=updates-advanced` opens **Advanced**; it has options `latest`/`nightly`; `automatic-updates` has options `off`/`on`. While no update is available the action is `check-for-updates`; an available or in-flight update instead exposes `download-update`, `cancel-download` or `install-update`. `$I snap <name>` is the visual evidence.
-- In the unpackaged development app all three are disabled and `update-channel` reads `nightly`; the hero says updates are available only in installed release builds with a configured feed. That disabled state is the correct drive for a normal maintenance run, not a product failure.
-- Do not mutate these controls in the unpackaged app. A real mutation belongs in a packaged harness with an isolated update feed.
+- `cargo test -p inkling-app host::tests::offers_download_then_install_and_a_retry_after_a_failure`: error recovery, download offer, progress, non-installable build copy, missed install warning, and install offer.
+- `cargo test -p inkling-updater`: release selection, checksums, download/staging, channel behavior, and failure recovery. There is no dedicated current test that a build-time `INKLING_BUILD_VERSION` reaches the embedded server updater; say so when changing release-version injection.
+- Static scenes `update-available` and `update-downloading` cover status, progress, missed-install warning, and Settings presentation. `stress_180_cards_and_native_menus` does not prove update UI.
 
-## Verified-unreachable prerequisite
+## Left out
 
-A real UI end-to-end update needs an installed, supported Windows or Linux build with a configured update feed and a test version to download. The installer verification identity does not carry a release feed, and a real install would replace files and quit/restart the app under test. The macOS build is ad-hoc signed and never checks for updates. For those reasons the routine desktop skill does not drive a real check, download, cancel, install, automatic quit-install, Linux PolicyKit prompt, or sidebar update row. `tools/smoke/update-feed.ts` covers the Linux updater controller against loopback feeds, including SHA512 rejection, AppImage replacement in scratch, Debian metadata, cancellation and channels; `apps/desktop/src/updates/controller.test.ts` and `app-updates.test.ts` cover the automatic opt-in and quit-install state machine. Neither is the Settings UI end-to-end drive.
-
-## Gotchas
-
-- A successful check is authoritative: if it no longer offers the downloaded version, that download cannot install.
-- Quit-time eligibility is fixed when quit begins. Work active then never installs for that quit, even if it finishes during shutdown, and no new automatic download starts after quit begins.
-- Debian installation can ask for system authorization through PolicyKit; canceling authorization stops the install, not the quit.
-- The sidebar update row appears only when a supported installed build has an applicable update, so its absence in the unpackaged run is expected.
+Real network feed, signing/notarization, restarting into a staged binary, and OS-specific replacement are machine-level. Use a disposable packaged install for those proofs.

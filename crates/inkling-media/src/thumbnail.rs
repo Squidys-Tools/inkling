@@ -27,7 +27,7 @@ pub struct ThumbnailOutput {
 }
 
 /// Validates that raw image bytes are non-empty and within `MAX_IMAGE_INPUT_BYTES`.
-pub(crate) fn validate_input_bytes(raw_bytes: &[u8]) -> Result<(), MediaError> {
+pub(crate) const fn validate_input_bytes(raw_bytes: &[u8]) -> Result<(), MediaError> {
     if raw_bytes.is_empty() {
         return Err(MediaError::EmptyInput);
     }
@@ -115,6 +115,18 @@ pub fn decode_image_checked(raw_bytes: &[u8]) -> Result<DynamicImage, MediaError
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
     Ok(image)
+}
+
+/// The middle of a picture as an `edge` square of RGB bytes, the right way up.
+///
+/// # Errors
+/// Returns [`MediaError`] if the picture cannot be decoded.
+pub fn center_square(raw_bytes: &[u8], edge: u32) -> Result<Vec<u8>, MediaError> {
+    validate_input_bytes(raw_bytes)?;
+    Ok(decode_image_checked(raw_bytes)?
+        .resize_to_fill(edge, edge, image::imageops::FilterType::CatmullRom)
+        .into_rgb8()
+        .into_raw())
 }
 
 /// Decodes an image and produces a SIMD-resized PNG thumbnail preserving aspect ratio.

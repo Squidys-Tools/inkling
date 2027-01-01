@@ -14,8 +14,17 @@ fn parse_eq(spec: &str) -> rune::Shortcut {
 
 /// Constructs the full native menu bar and macOS Dock menu for [`InklingApp`].
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
+    let mut items = Vec::with_capacity(36);
+    items.extend(app_menu_items());
+    items.extend(file_menu_items());
+    items.extend(edit_menu_items());
+    items.extend(view_menu_items());
+    items.extend(help_and_dock_menu_items());
+    items
+}
+
+fn app_menu_items() -> Vec<MenuItem<InklingApp>> {
     vec![
         // App menu (macOS "Inkling" menu; preserves native Hide / Quit items automatically)
         MenuItem::new("About Inkling", |s: &mut InklingApp, _: &mut Tx| {
@@ -32,13 +41,29 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         })
         .id("app.settings")
         .key_equivalent(parse_eq("cmd+,")),
-        // File menu
-        MenuItem::new("New Note", |s: &mut InklingApp, _: &mut Tx| {
+    ]
+}
+
+fn file_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
+        MenuItem::new("New Untitled Note", |s: &mut InklingApp, _: &mut Tx| {
+            s.create_untitled_note_and_open();
+        })
+        .id("file.new-untitled")
+        .menu("File")
+        .key_equivalent(parse_eq("cmd+shift+n")),
+        MenuItem::new("New Note…", |s: &mut InklingApp, _: &mut Tx| {
             s.open_capture(CaptureTab::Note);
         })
         .id("file.new-note")
         .menu("File")
         .key_equivalent(parse_eq("cmd+n")),
+        MenuItem::new("Save Changes", |s: &mut InklingApp, _: &mut Tx| {
+            s.save_active_detail();
+        })
+        .id("file.save")
+        .menu("File")
+        .key_equivalent(parse_eq("cmd+s")),
         MenuItem::new("New Quote", |s: &mut InklingApp, _: &mut Tx| {
             s.open_capture(CaptureTab::Quote);
         })
@@ -51,6 +76,16 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         .id("file.capture-url")
         .menu("File")
         .key_equivalent(parse_eq("cmd+l")),
+        MenuItem::new("Take Screenshot…", |s: &mut InklingApp, _: &mut Tx| {
+            s.take_screenshot();
+        })
+        .id("file.screenshot")
+        .menu("File"),
+        MenuItem::new("New Pile…", |s: &mut InklingApp, _: &mut Tx| {
+            s.open_new_space();
+        })
+        .id("file.new-space")
+        .menu("File"),
         MenuItem::separator().menu("File"),
         MenuItem::new("Import Bookmarks…", |s: &mut InklingApp, _: &mut Tx| {
             s.open_capture(CaptureTab::Import);
@@ -65,13 +100,23 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         )
         .id("file.export")
         .menu("File"),
-        // Edit menu
+    ]
+}
+
+fn edit_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
         MenuItem::new("Find in Library…", |s: &mut InklingApp, _: &mut Tx| {
             s.focus_search();
         })
         .id("edit.find")
         .menu("Edit")
         .key_equivalent(parse_eq("cmd+k")),
+        MenuItem::new("Command Palette…", |s: &mut InklingApp, _: &mut Tx| {
+            s.open_command_mode();
+        })
+        .id("edit.command-palette")
+        .menu("Edit")
+        .key_equivalent(parse_eq("cmd+shift+p")),
         MenuItem::separator().menu("Edit"),
         MenuItem::new("Select All Cards", |s: &mut InklingApp, _: &mut Tx| {
             s.select_all_visible();
@@ -83,7 +128,19 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         })
         .id("edit.clear-selection")
         .menu("Edit"),
-        // View menu
+        MenuItem::new(
+            "Restore All from Trash",
+            |s: &mut InklingApp, _: &mut Tx| {
+                s.restore_all_trash();
+            },
+        )
+        .id("edit.restore-all-trash")
+        .menu("Edit"),
+    ]
+}
+
+fn view_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
         MenuItem::new("Everything", |s: &mut InklingApp, _: &mut Tx| {
             s.navigate(Route::Everything);
         })
@@ -154,7 +211,11 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         })
         .id("view.high-contrast")
         .menu("View"),
-        // Help menu
+    ]
+}
+
+fn help_and_dock_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
         MenuItem::new("Keyboard Shortcuts", |s: &mut InklingApp, _: &mut Tx| {
             s.open_modal(ModalKind::Shortcuts);
         })
@@ -222,6 +283,12 @@ pub const MENU_DESCRIPTORS: &[MenuDescriptor] = &[
     },
     MenuDescriptor {
         menu: "File",
+        id: "file.screenshot",
+        label: "Take Screenshot…",
+        shortcut: None,
+    },
+    MenuDescriptor {
+        menu: "File",
         id: "file.new-quote",
         label: "New Quote",
         shortcut: Some("cmd+shift+q"),
@@ -243,6 +310,12 @@ pub const MENU_DESCRIPTORS: &[MenuDescriptor] = &[
         id: "edit.find",
         label: "Find in Library…",
         shortcut: Some("cmd+k"),
+    },
+    MenuDescriptor {
+        menu: "Edit",
+        id: "edit.command-palette",
+        label: "Command Palette…",
+        shortcut: Some("cmd+shift+p"),
     },
     MenuDescriptor {
         menu: "View",

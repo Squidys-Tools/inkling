@@ -50,11 +50,16 @@ pub(super) fn checked_l2_norm(values: &[f32]) -> Option<f64> {
     if values.is_empty() {
         return None;
     }
-    let mut sum_sq = 0.0_f64;
-    for &v in values {
-        if !v.is_finite() {
-            return None;
+    let (chunks, rem) = values.as_chunks::<4>();
+    let mut lanes = [0.0_f64; 4];
+    for chunk in chunks {
+        for lane in 0..4 {
+            let vf = f64::from(chunk[lane]);
+            lanes[lane] += vf * vf;
         }
+    }
+    let mut sum_sq = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+    for &v in rem {
         let vf = f64::from(v);
         sum_sq += vf * vf;
     }
@@ -83,20 +88,31 @@ pub(super) fn cosine_similarity_with_blob(
     if !remainder.is_empty() || chunks.len() != expected_dim {
         return None;
     }
-    let mut dot = 0.0_f64;
-    let mut norm_b_sq = 0.0_f64;
-    for (&q, &chunk) in query.iter().zip(chunks) {
-        let v = f32::from_le_bytes(chunk);
-        if !v.is_finite() {
-            return None;
+    let (q_quads, q_rem) = query.as_chunks::<4>();
+    let (b_quads, b_rem) = chunks.as_chunks::<4>();
+    let mut dot_lanes = [0.0_f64; 4];
+    let mut norm_lanes = [0.0_f64; 4];
+    for (qq, bq) in q_quads.iter().zip(b_quads.iter()) {
+        for lane in 0..4 {
+            let qf = f64::from(qq[lane]);
+            let vf = f64::from(f32::from_le_bytes(bq[lane]));
+            dot_lanes[lane] += qf * vf;
+            norm_lanes[lane] += vf * vf;
         }
+    }
+    let mut dot = (dot_lanes[0] + dot_lanes[1]) + (dot_lanes[2] + dot_lanes[3]);
+    let mut norm_b_sq = (norm_lanes[0] + norm_lanes[1]) + (norm_lanes[2] + norm_lanes[3]);
+    for (&q, &chunk) in q_rem.iter().zip(b_rem.iter()) {
         let qf = f64::from(q);
-        let vf = f64::from(v);
+        let vf = f64::from(f32::from_le_bytes(chunk));
         dot += qf * vf;
         norm_b_sq += vf * vf;
     }
+    if !norm_b_sq.is_finite() {
+        return None;
+    }
     let denom = query_norm * norm_b_sq.sqrt();
-    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+    if !dot.is_finite() || !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
         return Some(0.0);
     }
     #[allow(clippy::cast_possible_truncation)]
@@ -106,17 +122,29 @@ pub(super) fn cosine_similarity_with_blob(
 
 /// Computes cosine similarity in `[-1.0, 1.0]` between two equal-length finite vectors.
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
-    if a.len() != b.len()
-        || a.is_empty()
-        || a.iter().any(|v| !v.is_finite())
-        || b.iter().any(|v| !v.is_finite())
-    {
+    if a.len() != b.len() || a.is_empty() {
         return 0.0;
     }
-    let mut dot = 0.0_f64;
-    let mut norm_a = 0.0_f64;
-    let mut norm_b = 0.0_f64;
-    for (&x, &y) in a.iter().zip(b.iter()) {
+    let (a_chunks, a_rem) = a.as_chunks::<4>();
+    let (b_chunks, b_rem) = b.as_chunks::<4>();
+    let mut dot_lanes = [0.0_f64; 4];
+    let mut left_norm_lanes = [0.0_f64; 4];
+    let mut right_norm_lanes = [0.0_f64; 4];
+    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+        for lane in 0..4 {
+            let xf = f64::from(ac[lane]);
+            let yf = f64::from(bc[lane]);
+            dot_lanes[lane] += xf * yf;
+            left_norm_lanes[lane] += xf * xf;
+            right_norm_lanes[lane] += yf * yf;
+        }
+    }
+    let mut dot = (dot_lanes[0] + dot_lanes[1]) + (dot_lanes[2] + dot_lanes[3]);
+    let mut norm_a =
+        (left_norm_lanes[0] + left_norm_lanes[1]) + (left_norm_lanes[2] + left_norm_lanes[3]);
+    let mut norm_b =
+        (right_norm_lanes[0] + right_norm_lanes[1]) + (right_norm_lanes[2] + right_norm_lanes[3]);
+    for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
         let xf = f64::from(x);
         let yf = f64::from(y);
         dot += xf * yf;
@@ -124,7 +152,7 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
         norm_b += yf * yf;
     }
     let denom = norm_a.sqrt() * norm_b.sqrt();
-    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+    if !dot.is_finite() || !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
         return 0.0;
     }
     #[allow(clippy::cast_possible_truncation)]
@@ -165,6 +193,37 @@ impl LibraryDb {
              LEFT JOIN item_embeddings e
                ON e.item_id = i.id AND e.kind = 'text' AND e.model = ?1
              WHERE i.archived = 0 AND (e.item_id IS NULL OR e.created_at <> i.updated_at)
+             ORDER BY i.updated_at DESC
+             LIMIT ?2",
+            [model.into(), i64::from(limit).into()],
+        );
+        let rows = self.conn().query_all_raw(stmt).await?;
+        rows.iter()
+            .map(|row| {
+                Ok((
+                    row.try_get_by_index::<String>(0)?,
+                    row.try_get_by_index::<i64>(1)?,
+                ))
+            })
+            .collect()
+    }
+
+    /// Active pictures with no vector from `model`, newest first, each with the
+    /// `updated_at` its vector answers. A picture's file does not change, so an edited
+    /// title is no reason to look again.
+    pub async fn pictures_awaiting_embedding(
+        &self,
+        model: &str,
+        limit: u32,
+    ) -> Result<Vec<(String, i64)>, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT i.id, i.updated_at
+             FROM items i
+             LEFT JOIN item_embeddings e
+               ON e.item_id = i.id AND e.kind = 'image' AND e.model = ?1
+             WHERE i.archived = 0 AND i.kind = 'Image' AND i.local_asset_path IS NOT NULL
+               AND e.item_id IS NULL
              ORDER BY i.updated_at DESC
              LIMIT ?2",
             [model.into(), i64::from(limit).into()],
@@ -279,6 +338,11 @@ impl LibraryDb {
         select_top_k(&mut scored, k);
 
         let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
+        self.cards_in_order(&ids).await
+    }
+
+    /// The active cards among `ids`, in that order.
+    pub async fn cards_in_order(&self, ids: &[String]) -> Result<Vec<LibraryCard>, DbError> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -292,13 +356,24 @@ impl LibraryDb {
             let card = model_to_card(row);
             by_id.insert(card.id.clone(), card);
         }
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(card) = by_id.remove(&id) {
-                out.push(card);
-            }
-        }
-        Ok(out)
+        Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
+    }
+
+    /// Every picture's vector from `model`.
+    pub async fn picture_vectors(&self, model: &str) -> Result<Vec<(String, Vec<f32>)>, DbError> {
+        let rows = embedding::Entity::find()
+            .filter(embedding::Column::Kind.eq("image"))
+            .filter(embedding::Column::Model.eq(model))
+            .all(self.conn())
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let dimension = usize::try_from(row.dimension).ok()?;
+                let vector = decode_vector_checked(&row.vector, row.dimension, dimension)?;
+                Some((row.item_id, vector))
+            })
+            .collect())
     }
 
     /// Ranks active items by cosine similarity against a query embedding vector from
@@ -340,25 +415,6 @@ impl LibraryDb {
         select_top_k(&mut scored, k);
 
         let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let active_rows = item::Entity::find()
-            .filter(item::Column::Archived.eq(0))
-            .filter(item::Column::Id.is_in(ids.iter().map(String::as_str)))
-            .all(self.conn())
-            .await?;
-        let mut by_id: HashMap<String, LibraryCard> = HashMap::with_capacity(active_rows.len());
-        for row in active_rows {
-            let card = model_to_card(row);
-            by_id.insert(card.id.clone(), card);
-        }
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(card) = by_id.remove(&id) {
-                out.push(card);
-            }
-        }
-        Ok(out)
+        self.cards_in_order(&ids).await
     }
 }

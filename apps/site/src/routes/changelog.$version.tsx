@@ -59,8 +59,11 @@ function ChangelogVersion() {
           </div>
           {release ? (
             <ol {...stylex.props(styles.rows)}>
-              {release.items.map((item, idx) => (
-                <li key={`${release.version}-${idx}`} {...stylex.props(styles.row)}>
+              {release.items.map((item) => (
+                <li
+                  key={`${release.version}-${item.kind}-${item.text}`}
+                  {...stylex.props(styles.row)}
+                >
                   <span {...stylex.props(styles.kind, styles[item.kind])}>{item.kind}</span>
                   <p {...stylex.props(styles.text)}>{item.text}</p>
                 </li>

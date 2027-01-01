@@ -1,0 +1,23 @@
+[package]
+name = "inkling-demo-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Browser WASM island running the real Rust Anomaly Rune Inkling desktop app"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-app-state = { path = "../inkling-app-state" }
+inkling-rune-kit = { path = "../inkling-rune-kit" }
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+inkling-views-shell = { path = "../inkling-views-shell" }
+rune.workspace = true
+wasm-bindgen.workspace = true

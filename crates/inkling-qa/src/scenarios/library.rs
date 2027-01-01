@@ -64,28 +64,14 @@ pub(super) async fn scenario_demo_navigation_search_and_filters(
         drv.viewport,
         &[
             "sidebar-header",
+            "sidebar-add-btn",
             "nav-everything",
             "nav-shuffle",
             "nav-trash",
             "nav-settings",
             "search-bar-pill",
-            "topbar-theme-toggle",
-            "topbar-add-btn",
         ],
-        &[
-            &["nav-everything", "nav-shuffle", "nav-trash", "nav-settings"],
-            &["topbar-theme-toggle", "topbar-add-btn"],
-            &[
-                "filter-chip-All",
-                "filter-chip-Article",
-                "filter-chip-Note",
-                "filter-chip-Quote",
-                "filter-chip-Image",
-                "filter-chip-Pdf",
-                "filter-chip-Book",
-                "filter-chip-Video",
-            ],
-        ],
+        &[&["nav-everything", "nav-shuffle", "nav-trash", "nav-settings"]],
     );
 
     drv.act(|s| {
@@ -102,6 +88,9 @@ pub(super) async fn scenario_demo_navigation_search_and_filters(
         .map_err(|e| e.to_string())?;
     let recovered = drv.rt.state.current_visible_cards().len() >= 9;
 
+    drv.act(|s| {
+        s.focus_search();
+    });
     drv.click_key("filter-chip-Quote")
         .map_err(|e| e.to_string())?;
     let quote_only = drv.rt.state.current_visible_cards().len() == 1;
@@ -126,7 +115,8 @@ pub(super) async fn scenario_capture_validation_and_sqlite_persistence(
     let app = ws.load_app(rt_handle.clone()).await?;
     let mut drv = QaDriver::new(app, (1280.0, 820.0));
 
-    drv.click_key("topbar-add-btn").map_err(|e| e.to_string())?;
+    drv.click_key("sidebar-add-btn")
+        .map_err(|e| e.to_string())?;
     let audit = audit_runtime_with_peers(
         &drv.rt,
         drv.viewport,
@@ -226,6 +216,8 @@ pub(super) async fn scenario_multiselect_shuffle_and_trash_lifecycle(
     drv.click_key("nav-trash").map_err(|e| e.to_string())?;
     let before_trash = drv.rt.state.library.trash_count();
     drv.click_key("trash-empty-btn")
+        .map_err(|e| e.to_string())?;
+    drv.click_key("confirm-delete-btn")
         .map_err(|e| e.to_string())?;
     tokio::time::sleep(Duration::from_millis(100)).await;
     let db_archived = ws

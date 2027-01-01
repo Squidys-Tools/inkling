@@ -1,12 +1,15 @@
 //! What a Space shows. A Regular Space lists its members; a Smart Space runs its
 //! saved search each time it loads, by words and by meaning.
 
-use crate::hybrid::{SearchError, SearchOptions, search_library};
+use crate::colors::{self, ColorQuery};
+use crate::hybrid::{SearchError, SearchOptions, search_words};
+use crate::photos;
 use crate::subjects::{mentions_subject, visual_subjects};
 use inkling_ai::Embedder;
 use inkling_db::LibraryDb;
 use inkling_db::repo::spaces::SmartSpace;
 use inkling_protocol::{CardPage, CardScope, ItemKind, LibraryCard};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// A Smart Space is a ranked search: its best matches, in one page.
@@ -90,17 +93,34 @@ async fn smart_matches(
         let (images, _) = db
             .recent_cards(Some(ItemKind::Image), &space.excluded, u64::from(u32::MAX))
             .await?;
-        images
-            .into_iter()
-            .filter(|card| {
-                let words = [
-                    card.title.as_deref().unwrap_or_default(),
-                    card.description.as_deref().unwrap_or_default(),
-                    &card.ocr_text,
-                ]
-                .join(" ");
-                mentions_subject(&words, &subjects)
-            })
+        let judged = match embedder {
+            Some(model) => photos::judge(db, model, &subjects).await?,
+            None => HashMap::new(),
+        };
+        // Photos that show the subject, best first, then ones not yet looked at that say
+        // its name. A screenshot called cat.png that has been looked at is not a cat.
+        let (mut seen, mut named) = (Vec::new(), Vec::new());
+        for card in images {
+            match judged.get(&card.id) {
+                Some(Some(score)) => seen.push((*score, card)),
+                Some(None) => {}
+                None => {
+                    let words = [
+                        card.title.as_deref().unwrap_or_default(),
+                        card.description.as_deref().unwrap_or_default(),
+                        &card.ocr_text,
+                    ]
+                    .join(" ");
+                    if mentions_subject(&words, &subjects) {
+                        named.push(card);
+                    }
+                }
+            }
+        }
+        seen.sort_by(|a, b| b.0.total_cmp(&a.0));
+        seen.into_iter()
+            .map(|(_, card)| card)
+            .chain(named)
             .collect()
     } else if let Some(text) = text {
         let options = SearchOptions {
@@ -108,7 +128,12 @@ async fn smart_matches(
             semantic: true,
             instant: false,
         };
-        let mut found = search_library(db, embedder, &text, &options).await?;
+        let mut found = search_words(db, embedder, &text, &options).await?;
+        // A Trail of only colors also holds the images that show them.
+        let asked = ColorQuery::read(&text);
+        if asked.only_colors() {
+            found = colors::rank(db, found, &asked, SMART_SPACE_CAP).await?;
+        }
         found.retain(|card| {
             !space.excluded.contains(&card.id)
                 && kind.is_none_or(|kind| card.kind.eq_ignore_ascii_case(kind.as_str()))
@@ -127,8 +152,11 @@ async fn smart_matches(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hybrid::search_library;
+    use inkling_ai::AiError;
+    use inkling_db::repo::items::NewFileItem;
     use inkling_protocol::rpc::{CreateNoteInput, CreateQuoteInput, CreateSpaceInput};
-    use inkling_protocol::{SpaceKind, SpaceQuery};
+    use inkling_protocol::{SimilarityBy, SpaceKind, SpaceQuery};
 
     async fn note(db: &LibraryDb, title: &str, body: &str) -> String {
         db.create_note(CreateNoteInput {
@@ -245,5 +273,84 @@ mod tests {
         assert_eq!(shown(&db, &cats).await, Vec::<String>::new());
         let all = smart(&db, "Inbox", None, None).await;
         assert_eq!(shown(&db, &all).await.len(), 1);
+    }
+
+    /// Says words and pictures share three directions: cats, screenshots and the rest.
+    struct Seeing;
+
+    impl Embedder for Seeing {
+        fn model_id(&self) -> &'static str {
+            "seeing-test"
+        }
+
+        fn dimensions(&self) -> usize {
+            3
+        }
+
+        fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
+            Ok(if text.ends_with("of a cat") {
+                vec![1.0, 0.0, 0.0]
+            } else if text.starts_with("a screenshot") {
+                vec![0.0, 1.0, 0.0]
+            } else {
+                vec![0.0, 0.0, 1.0]
+            })
+        }
+
+        fn picture_model(&self) -> Option<&str> {
+            Some("seeing-pictures")
+        }
+
+        fn similarity_floor(&self) -> f32 {
+            0.5
+        }
+    }
+
+    async fn picture(db: &LibraryDb, title: &str, seen: Option<[f32; 3]>) -> String {
+        let id = db
+            .create_file_item(NewFileItem {
+                id: title.to_owned(),
+                kind: ItemKind::Image,
+                title: title.to_owned(),
+                source_label: None,
+                local_asset_path: format!("assets/items/{title}/{title}"),
+                metadata: serde_json::Map::new(),
+            })
+            .await
+            .expect("picture")
+            .detail
+            .id;
+        if let Some(seen) = seen {
+            db.upsert_embedding(&id, SimilarityBy::Image, "seeing-pictures", &seen)
+                .await
+                .expect("seen");
+        }
+        id
+    }
+
+    #[tokio::test]
+    async fn photos_are_found_by_what_is_in_them() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let tabby = picture(&db, "IMG_1", Some([0.9, 0.1, 0.0])).await;
+        picture(&db, "cat.png", Some([0.1, 0.9, 0.0])).await;
+        let unseen = picture(&db, "kitten.jpg", None).await;
+        let order = note(&db, "Cat food order", "Two bags").await;
+        let model: Arc<dyn Embedder> = Arc::new(Seeing);
+
+        // Search keeps the matches by words first, then adds the photo.
+        let found = search_library(&db, Some(&model), "cat", &SearchOptions::default())
+            .await
+            .expect("search");
+        let found: Vec<&str> = found.iter().map(|card| card.id.as_str()).collect();
+        assert!(found.contains(&order.as_str()));
+        assert_eq!(found.last(), Some(&tabby.as_str()));
+
+        // A Trail of photos goes by the pixels, and by the name only until they are seen.
+        let trail = smart(&db, "Cats", None, None).await;
+        let page = space_page(&db, Some(&model), &trail, None, 10)
+            .await
+            .expect("page");
+        let shown: Vec<&str> = page.cards.iter().map(|card| card.id.as_str()).collect();
+        assert_eq!(shown, [tabby.as_str(), unseen.as_str()]);
     }
 }

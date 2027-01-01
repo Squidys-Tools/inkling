@@ -1,29 +1,40 @@
-# Item reader
+# Reader
 
-A `Read` control opens a clean reading view of a url item's extracted article at `/item/<id>/read` (`pages/ReaderPage.tsx`, `reader/`). The view shows the title, a `site · author · N min read` byline whose site name is a link to the original, the article body, a closing `Saved from <site>` line with an `Open original` link, a `Back (Esc)` button top-left, and a floating controls pill over the article's lower edge carrying the `Typeface` picker and the `Text size` buttons (`reader/ReaderControls.tsx`; the pill steps out while scrolling down and returns on scroll-up, at the end, or on hover/focus-within over its spot). Status: **driven** on Linux and Windows. Not driven: the controls pill's fade on scroll-down, the external navigation of the site and `Open original` links, and playing media embeds (needs the network). The reader does not remember scroll position; nothing to drive there.
+An article with extracted content opens in the editorial Reader when it has no PDF/video stage and is not a written note. The Reader renders the formatted article Markdown when the backend answer has arrived, otherwise the loaded plain body. The backend derives that Markdown from sanitized article HTML when it still matches the saved plain text. Paragraphs, headings, lists, links, pictures, tables, code, quotes, and footnotes keep their shape; embedded videos become outbound links because the Reader cannot play them. It shows title, source, reading time when present, selectable Markdown, embedded pictures that can be resolved locally, and external http/https links. Missing images are hidden rather than shown as broken artwork. A floating bottom bar has width segments, Edit, Save, and Trash/Restore.
 
-## Sub-features
+Reader width choices are Narrow, Comfortable, and Wide, keyed `reader-width-Narrow`, `reader-width-Comfortable`, and `reader-width-Wide`. Bare `[` and `]` step between items only in this read-only mode; Ctrl/Cmd+[ and Ctrl/Cmd+] work in either mode. Width is a persisted preference.
 
-- `reader-open` `Read` on a card or in the item view opens the reading view.
-- `reader-typeface` the `Typeface` combobox retypesets the article.
-- `reader-exit` Escape or `Back (Esc)` returns to the page under it.
+Items without extracted article content can instead open on `detail-saved-page`: a post as its post card plus any added words, or another saved item with its picture, source, title, description, and body. That fallback is part of the reading surface even though it uses the normal quiet detail bar rather than the editorial floating bar.
 
-## How to get to it (user POV)
+## User path
 
-- Choose **Read** on an article card's footer (always rendered there — no hover needed), in the card's right-click menu, or open the item and choose **Read** in its Info actions (those two appear for any kind with extracted article content). Escape leaves.
+- Open an extracted article. Toggle with `detail-reader-toggle` or the floating Edit button.
+- Reader scroll: `detail-reader-scroll`. Width rows: `reader-width-<Option>`.
+- Static scene keys and dossiers use `detail-article` and `site-reader`.
 
-## Driving it through the app
+## Prove it live
 
-Preconditions: an item with readable content, which on the seeded library means an id in `seedArticles` (`seed-data.ts`): `seed-article-night-sky` (7 min), `seed-article-long-title`, `seed-article-woodblock`, `preview-article-image`. Other seed articles, `seed-article-bus-pass` and `preview-article` included, have no saved HTML: their reader shows only `This item has no saved article to read.`, and the card's `Read` is disabled. A freshly captured link works once `enrich_url` has run.
+The interactive fixture does not run extraction jobs. Its loader attaches the curated quiet-tools article Markdown in memory to the first active row whose stored kind parses as Article in SQLite card order. Seed rows can tie on time and then order by freshly generated IDs, so the visible title that receives the Markdown is not stable and usually does not semantically match it. Do not hard-code a fixture title; discovery is part of the recipe. Extraction itself remains backend coverage.
 
-- **Open.** `$I command navigate to=/item/seed-article-night-sky/read`; `state.route` is that path. `$I snap <name>` shows the title, a `site · author · N min read` byline and body paragraphs, with no `Saved <date>` line (that lives on the item view's Details). From the item view, `click control=read` opens the same route; it is listed only when the item has an article to read. A card's own `Read` is `read-<id>` and is disabled when the item has no extracted article text.
-- **Typeface.** `state.controls` lists `typeface` with its `value` (`quiet-classic` by default) and `options`: `quiet-classic`, `bookplate`, `print-shop`, `bold-editorial`, `statement`, `web-standard`, `casual-web` (shown as Quiet Classic … Casual Web). `$I command select control=typeface value=bookplate` sets it, and `state` reads the new `value`. Text size is `click control=text-size-larger` or `text-size-smaller`.
-- **Exit.** `$I command press key=Escape` with the picker closed returns to the page under it (`/` when opened from the grid).
-- **Proof.** `$I snap <name>` of the article, `link "<site>"` in the byline and `link "Open original"` after the body; after a pick the article's face changes. The choice persists in renderer `localStorage` (`reader-font-set`, `reader-text-size`), not `app_settings`. Driven through the app on the Linux box on 2026-12-05 on `seed-article-night-sky` (navigate, `Quiet Classic` → `Bookplate` by keys, Escape back to `/`), and again with `click control=read`, `select control=typeface` and `text-size-larger`.
+1. In the live `demo` fixture, use `qa_get_a11y` and open candidate cards in visible order by accessible name, returning with `detail-back-btn` after each miss, until `detail-reader-scroll` shows the quiet-tools Markdown. Treat absence after the active cards as fixture/harness drift, not as a title mismatch. Inspect the formatted Markdown, floating bar, and article metadata. Snapshot and audit it.
+2. Click each width segment and inspect article column width changes. Snapshot dark and light states.
+3. Click the floating Edit button (`detail-reader-toggle`) and inspect the editor. Click the same key again from Edit mode and inspect the return to Read mode without losing the item.
+4. Run a static `detail-article` or `site-reader` snapshot and inspect typography, resolved image treatment, width control, floating bar, and link treatment.
+5. When changing links, use the Runtime/static proof that only http/https links request an external open; do not let a real browser open.
+6. For posts, inspect that quoted-post pictures are labeled separately from the post's own pictures in Edit mode and that only words added beyond the captured post appear under the saved post page.
 
-## Gotchas
+## Automated coverage
 
-- The `Typeface` combobox opens on `click` (DoDefaultAction) or `expand` — `expand` on an open popup reports `AlreadyInState`/`not_delivered` with `retry:safe`, so re-snapshot rather than retry blindly.
-- The card footer's `Read` is Article-gated — only `Article`-kind cards render it there — but the item view's Info actions and the card's right-click menu both gate on `hasArticleContent` instead, so any kind with extracted article content (a `url` item whose enrichment wrote html, a Book) shows `Read` in those two places. On any of them it is `states=disabled` when there is no extracted text, so `ref button Read` on an item view means it will open. The reader's byline `N min read` is recomputed from the sanitized text and need not equal the card's `N min` (`metadata.readingMinutes`).
-- `Escape`/`Back (Esc)` is a single `history.back()` — the same step `Alt+Left` takes: opened from a card it lands on the grid, opened from the item view it lands on the item view. With no history to go back to (a fresh load straight onto the read route) it navigates to the item view instead.
-- The byline's `·` separators render `"  ·  "` under `pre-wrap`, so the accessible text can carry doubled spaces around the `·` — don't exact-match `site · author · N min read`.
+- Static scenes `detail-article`, `detail-note`, `site-reader`, and `site-pdf` cover formatted reading surfaces.
+- `cargo test -p inkling-app --test reader`: formatted Markdown draws headings and links rather than their raw marks.
+- `cargo test -p inkling-app host::tests::an_opened_article_is_answered_with_its_shape`: the host asks for shaped article content and stores the Markdown answer.
+- `cargo test -p inkling-ingest reader_markdown`: sanitized HTML conversion, kept pictures, links, footnotes, tables, video links, and rewrite protection.
+- `cargo test -p inkling-app --test saved_page`: saved posts, links, videos, PDFs, files, and books open as themselves and can toggle to Edit.
+- `cargo test -p inkling-app --test post_cards`: post media/quote/poll presentation.
+- `cargo test -p inkling-app --test pdf_pages`: media-stage precedence and Edit transition.
+- `inkling-qa run`: `detail_reader_editor_and_persistence` exercises mode and persistence state but does not prove rich article extraction or formatted rendering.
+- `inkling-qa run`: `settings_persistence_roundtrip` covers persisted preferences, but sets Reader width directly rather than through the width segments.
+
+## Left out
+
+Real network extraction, article-image downloading, and formatted-Markdown production belong to job/backend tests. The free-form fixture has no job worker. Do not mistake plain body text in the live fixture for proof of the formatted Reader.

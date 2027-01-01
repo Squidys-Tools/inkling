@@ -75,9 +75,7 @@ export function createInklingClients(
   transportOrOptions: Transport | TransportOptions,
 ): InklingClients {
   const transport =
-    "baseUrl" in transportOrOptions
-      ? getOrCreateTransport(transportOrOptions)
-      : transportOrOptions;
+    "baseUrl" in transportOrOptions ? getOrCreateTransport(transportOrOptions) : transportOrOptions;
   return {
     library: createClient(LibraryService, transport),
     capture: createClient(CaptureService, transport),

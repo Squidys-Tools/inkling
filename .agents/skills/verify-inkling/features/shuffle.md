@@ -1,35 +1,39 @@
 # Shuffle
 
-Shuffle is a calm, user-started rediscovery session: up to 20 random untrashed items (`SHUFFLE_SIZE` in `shuffle/session.ts`), one at a time on `/shuffle`, each with ways to file, trash, open or step past it, ending on a closing card. The sidebar's **Shuffle** link sits between **Everything** and the Spaces and starts a new session every time it is clicked; a Space row's menu opens a shuffle of just that Space at `/shuffle?space=<id>`. Status: **driven** on Linux and Windows.
+Shuffle is a rediscovery run over active items, never Trash. Starting a run draws up to 20 unique items at random; order is not deterministic active-library order. A run can cover the whole library or one Pile or Trail. Moving through it does not wrap: Previous stops at the first card, and one step past the last card shows a closing card.
 
-## Sub-features
+The stage shows one item at a time with kind, position, title, picture or words, source, and saved date. Controls include Previous, Open item, Add to Pile, Move to Trash or Restore, Next, and Done. Pile rows are `shuffle-pile-<space id>` and their labels say Add to or Remove from that Pile. Trashing advances the run and its toast Undo can bring the item back; if the run later reaches that archived item, the control is Restore. Opening an item and closing detail with Back or Escape preserves the same run and index; navigating to Shuffle again starts a new draw. Done returns to the route Shuffle was started from.
 
-- `shuffle-step` Next (→ or K) steps forward, Previous (←) steps back; the header reads `<n> of <count>`.
-- `shuffle-act` the footer acts on the current item: **Move to Trash** (`shuffle-archive`, A or Backspace — trashes at once and steps forward, with Undo in the toast), **Add to Space** (`shuffle-space`, S — a flat menu of the Regular Spaces, only while one exists), **Open** (`shuffle-open`, Enter — opens `/item/<id>`).
-- `shuffle-resume` opening an item and coming back (`back`) resumes the same session where it was, because the session is module state; the sidebar's Shuffle link instead starts a new one.
-- `shuffle-restore` stepping back onto an item trashed in this run swaps Move to Trash for **Restore** (`shuffle-restore`), which brings it back.
-- `shuffle-closing` after the last card a closing card reads `That’s <n>.` with **Shuffle again** (`shuffle-again`, a fresh sample) and **Back to library** (`shuffle-done`, esc). With nothing to shuffle it reads `Nothing to shuffle yet.` — or `Nothing in this Space to shuffle yet.` — and offers only the way back.
-- `shuffle-space-scoped` a Space row menu's **Shuffle this Space** shuffles only that Space's items; the header names the Space beside the title and Done returns to the Space.
+Keyboard: Right or `k` next, Left previous, Enter open, Delete/Backspace or `a` trash, `s` opens the Pile picker, and Escape closes the picker or finishes Shuffle. These letter keys are active but not listed in the shortcuts sheet.
 
-## How to get to it (user POV)
+## User path
 
-- Choose **Shuffle** in the sidebar, or press **Ctrl+Shift+S** (see [shortcuts](./shortcuts.md)); inside a Space, open the row's menu and choose **Shuffle this Space**. Step with →/K and ←, act with the footer buttons or their keys, leave with Esc or **Done**.
+- Click `nav-shuffle`, press Ctrl/Cmd+Shift+S or Ctrl/Cmd+2, or use View, Shuffle.
+- Right-click a sidebar Pile or Trail and choose `space-menu-shuffle` for a scoped run.
+- Controls: `shuffle-prev-btn`, `shuffle-open-btn`, `shuffle-pile-btn`, `shuffle-trash-btn` or `shuffle-restore-btn`, `shuffle-next-btn`, `shuffle-done-btn`.
+- Closing card: `shuffle-done-card`, `shuffle-library-btn`, `shuffle-again-btn`.
 
-## Driving it through the app
+## Prove it live
 
-Preconditions: seeded library, on `/`. Every action below is a `$I command`; `state.route` is `/shuffle` throughout, `/shuffle?space=<id>` when scoped.
+Use fixture `demo`.
 
-- **Start.** `$I command shuffle` → route `/shuffle`. The focus is a `div` named with the item's text; `state.controls` lists `shuffle-done`, `shuffle-archive`, `shuffle-space`, `shuffle-open`, `shuffle-previous` (disabled on the first card) and `shuffle-next`. The sample is random: read the current item's id from `state`, never assume a title. `$I snap <name>`.
-- **Step.** `click control=shuffle-next` advances (`<n> of <count>` moves up); `click control=shuffle-previous` returns to the same item — the footer title is the proof, since the sample does not reshuffle within a session. Notes and pictureless articles read as a centered page of their own words in the writing font instead of a card on the stage.
-- **Open and resume.** `click control=shuffle-open` → route `/item/<id>`. `$I command back` → route `/shuffle` again, same item and position: the session resumes. `$I snap <name>`.
-- **Trash and restore.** `click control=shuffle-archive` trashes the current item (toast `Moved to Trash` with its Undo) and steps forward at once; `db "SELECT archived FROM items WHERE id='<id>'"` reads `1`. `click control=shuffle-previous` steps back onto it: the control is now `shuffle-restore`, and clicking it restores the row (`archived` `0`).
-- **Closing card.** Step forward past the last card (at most 20 in a full library, fewer in a small scope): the header's Done is gone and the card shows `That’s <n>.` with `shuffle-again` and a `shuffle-done` labeled `Back to library`. `click control=shuffle-done` → route `/`.
-- **Space-scoped.** Enter the Space first (`command navigate to=/space/<id>`), as the user does. `command openMenu space=<id>` → the menu's first item is `shuffle` (`Shuffle this Space`); `command choose id=shuffle` → route `/shuffle?space=<id>`. In a one-item Space the single Next reaches the closing card at once. Done here returns to `/space/<id>` (Done is history-back first, so starting the menu from Everything returns there instead).
-- **Keys.** The bindings are real keys: `press key=ArrowRight` or `press key=k` forward, `press key=ArrowLeft` back, `press key=s` opens the Space menu, `press key=a`/`press key=Backspace` trashes, `press key=Enter` opens (unless focus is on a button or link) and `press key=Escape` is Done. A context menu or dialog owns the keys while it is open. Driven with the controls on 2026-12-23; the key bindings are the same table [shortcuts](./shortcuts.md) proves.
+1. Click `nav-shuffle`; inspect route Shuffle and one active card. Do not require a particular first item because the draw is random.
+2. Click Previous at the start and inspect the index does not move backward. Click Next twice and Previous once; inspect visible item identity and position changes.
+3. Press Right and Left and inspect the same keyboard behavior. Press `k` once if changing letter-key behavior.
+4. Press Enter or click `shuffle-open-btn`; inspect item detail. Close detail with Back or Escape and inspect the same run and index rather than a redraw.
+5. Open the Pile picker and file the current item in a Pile. Inspect membership and the filing toast. Use Undo if testing reversal.
+6. Trash the current card and inspect the run advances. Click the toast Undo; inspect the item is active again.
+7. Step to one past the last card in a short controlled run if practical; otherwise use the Runtime test. Inspect `shuffle-done-card`, Back to library, and Shuffle again.
+8. Snapshot and audit. The fixture is disposable.
+9. In fixture `empty`, open Shuffle and inspect the empty state and `shuffle-empty-add`.
 
-## Gotchas
+## Automated coverage
 
-- The sample is random and the session is module state: two runs of the same recipe see different items, and a `navigate` away and back without the sidebar click resumes rather than restarting. Read every id from live `state`/`db`.
-- `shuffle-space` renders only while at least one Regular Space exists; in a library with none it is simply absent.
-- An item deleted or trashed from elsewhere while it is on screen is skipped forward automatically.
-- While the overlay of [screenshot-capture](./screenshot-capture.md) or any dialog is up, shuffle keys are not answered — by design, since the dialog owns the keyboard.
+- `cargo test -p inkling-app --test shuffle`: random run construction and uniqueness, no wrapping at the start, closing card, Escape return, trash/Undo, open-and-return preserving run/index, scoped Pile shuffle, filing from Shuffle, and returning to the originating Space.
+- `inkling-qa run`: `multiselect_shuffle_and_trash_lifecycle` covers Shuffle with Trash.
+- `inkling-qa run`: `pinned_selection_narrow_viewport_and_shuffle_keys` covers Shuffle keyboard behavior. Its narrow-layout audit happens before it enters Shuffle, so narrow Shuffle layout itself is not covered.
+- Static scene `shuffle` covers the visual deck.
+
+## Left out
+
+Do not use one exact card order as a pixel oracle; the run is random. Prove control behavior, uniqueness, position, and changed item identity. Scoped Trail shuffle depends on the same Trail membership limits as search; the interactive fixture has no backend job worker or embedding model.

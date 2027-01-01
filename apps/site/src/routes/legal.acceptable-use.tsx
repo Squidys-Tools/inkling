@@ -6,7 +6,7 @@ export const Route = createFileRoute("/legal/acceptable-use")({
   head: () =>
     seo({
       title: "Acceptable Use Policy · inkling",
-      description: "Rules for Inkling Cloud, hosted web apps, and shared Space links.",
+      description: "Rules for Inkling Cloud, hosted web apps, and shared Pile and Trail links.",
       path: "/legal/acceptable-use",
     }),
   component: AcceptableUse,

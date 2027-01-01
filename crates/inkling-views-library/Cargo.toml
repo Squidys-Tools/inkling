@@ -9,8 +9,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+chrono.workspace = true
 inkling-app-state = { path = "../inkling-app-state" }
-inkling-layout-wasm = { path = "../inkling-layout-wasm" }
+inkling-core = { path = "../inkling-core" }
+inkling-layout-wasm = { path = "../inkling-layout-wasm", default-features = false }
 inkling-protocol = { path = "../inkling-protocol" }
 inkling-rune-kit = { path = "../inkling-rune-kit" }
 rune.workspace = true

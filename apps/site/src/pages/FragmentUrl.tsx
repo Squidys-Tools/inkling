@@ -3,7 +3,7 @@ import { paintColor as c } from "../tokens.stylex.ts";
 import { media, site } from "../landing/site.stylex.ts";
 
 /**
- * A shared Space's link taken apart: what the browser asks our server for, and the key after the
+ * A shared Pile's or Trail's link taken apart: what the browser asks our server for, and the key after the
  * `#` that browsers never send. Drawn as a line of type with a rule under each half.
  */
 export function FragmentUrl({ slug = "kyoto-spring", fragment = "r7Fq2mXv9LkT" }) {
@@ -27,7 +27,8 @@ export function FragmentUrl({ slug = "kyoto-spring", fragment = "r7Fq2mXv9LkT" }
         </span>
       </div>
       <figcaption {...stylex.props(s.caption)}>
-        The slug finds the Space. The key after the # opens it, and only the browser ever sees it.
+        The slug finds what you shared. The key after the # opens it, and only the browser ever sees
+        it.
       </figcaption>
     </figure>
   );

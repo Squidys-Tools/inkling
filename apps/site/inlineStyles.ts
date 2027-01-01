@@ -217,7 +217,7 @@ async function pages(dir: string): Promise<string[]> {
 if (import.meta.main) {
   const css = tidy(await readFile(join(client, "assets/stylex.css"), "utf8"));
   if (css.includes("</style")) throw new Error("stylex.css can't be put inside a <style> tag");
-  // Eight characters, so vercel.json's rule for hashed assets caches it for good.
+  // Eight characters, so apps/site/worker.ts's rule for hashed assets caches it for good.
   const hash = createHash("sha256").update(css).digest("base64url").slice(0, 8);
   const whole = `/assets/stylex-${hash}.css`;
   await writeFile(join(client, whole), css);

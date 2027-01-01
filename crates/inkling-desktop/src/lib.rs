@@ -1,6 +1,6 @@
-//! Tauri v2 native desktop host embedding Inkling's full Rust backend
-//! (`ConnectRPC`, `/mcp`, `SeaORM`, multi-lane background jobs, and scheduled
-//! GitHub Releases auto-updater) in-process with zero Node.js runtime.
+//! Native embedded desktop backend host for Inkling (`ConnectRPC`, `/mcp`, `SeaORM`,
+//! multi-lane background jobs, and scheduled GitHub Releases auto-updater) running
+//! in-process with zero Node.js runtime.
 
 pub mod bootstrap;
 pub mod config;
@@ -52,6 +52,71 @@ mod tests {
         assert!(mcp_resp.status().is_success());
 
         host.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn also_serves_the_first_free_receiver_port() {
+        // Two ports the system has just handed out, one of them still held.
+        let held = std::net::TcpListener::bind("127.0.0.1:0").expect("held");
+        let freed = std::net::TcpListener::bind("127.0.0.1:0").expect("freed");
+        let taken = held.local_addr().expect("addr").port();
+        let open = freed.local_addr().expect("addr").port();
+        drop(freed);
+
+        let dir = tempdir().expect("tempdir");
+        let mut cfg = DesktopConfig::for_library(dir.path().to_path_buf());
+        cfg.check_updates_on_start = false;
+        cfg.receiver_ports = vec![taken, open];
+        let host = RunningDesktopHost::start(cfg.clone()).await.expect("boot");
+        let receiver = host.receiver_addr.expect("a free receiver port");
+        assert_eq!(receiver.port(), open);
+        assert_ne!(host.bound_addr, receiver);
+        for addr in [host.bound_addr, receiver] {
+            tokio::net::TcpStream::connect(addr).await.expect("serving");
+        }
+
+        let second = tempdir().expect("tempdir");
+        cfg.library_directory = second.path().to_path_buf();
+        let other = RunningDesktopHost::start(cfg).await.expect("boot");
+        assert_eq!(other.receiver_addr, None);
+
+        other.shutdown().await;
+        host.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn open_watch_streams_do_not_hold_up_shutdown() {
+        let dir = tempdir().expect("tempdir");
+        let mut cfg = DesktopConfig::for_library(dir.path().to_path_buf());
+        cfg.check_updates_on_start = false;
+        let host = RunningDesktopHost::start(cfg).await.expect("boot host");
+        let client = reqwest::Client::new();
+
+        let mut open = Vec::new();
+        for method in [
+            "LibraryService/WatchChanges",
+            "DesktopService/WatchUpdateState",
+        ] {
+            let stream = client
+                .post(format!(
+                    "{}/dev.getinkling.v1.{method}",
+                    host.info.rpc_base_url
+                ))
+                .bearer_auth(&host.info.pairing_token)
+                .header("Content-Type", "application/connect+json")
+                .header("X-Inkling-Client", "desktop")
+                // One Connect envelope holding `{}`.
+                .body(b"\0\0\0\0\x02{}".to_vec())
+                .send()
+                .await
+                .expect("watch");
+            assert!(stream.status().is_success(), "{method}");
+            open.push(stream);
+        }
+
+        tokio::time::timeout(std::time::Duration::from_secs(4), host.shutdown())
+            .await
+            .expect("shutdown with streams open");
     }
 
     /// Stands in for the real model: everything about baking means the same thing.

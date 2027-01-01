@@ -2,15 +2,17 @@
 //! and companion inbox capture draining.
 
 pub mod backup;
+pub mod earlier;
 pub mod inbox;
 pub mod links;
 
 pub use backup::{
-    ZipArchiveSummary, export_library, import_library, validate_archive_entry_path,
-    validate_zip_import_bytes,
+    LastExport, ZipArchiveSummary, export_library, import_library, last_export,
+    validate_archive_entry_path, validate_zip_import_bytes,
 };
+pub use earlier::{adopt_earlier_library, has_earlier_library, repair_earlier_link_kinds};
 pub use inbox::drain_inbox;
-pub use links::{import_links, undo_link_import};
+pub use links::{import_links, last_link_import, link_import_undo_plan, undo_link_import};
 
 use inkling_db::DbError;
 use inkling_protocol::LibraryError;
@@ -46,9 +48,12 @@ mod tests {
     use super::*;
     use inkling_core::LibraryPaths;
     use inkling_db::LibraryDb;
-    use inkling_protocol::rpc::{CreateNoteInput, ImportLinksInput, ImportedLink};
+    use inkling_db::entities::item;
+    use inkling_protocol::rpc::{CreateNoteInput, ImportLinksInput, ImportedLink, UpdateItemInput};
     use inkling_protocol::{CaptureIntentPayloadV1, CaptureIntentV1, TextNoteCapturePayloadV1};
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     use std::fs;
+    use std::path::Path;
     use tempfile::tempdir;
 
     #[tokio::test]
@@ -69,19 +74,22 @@ mod tests {
             .await
             .expect("note");
 
-        let exported = export_library(&db1, &paths, export_dir.path())
+        let exported = export_library(&db1, &paths, export_dir.path(), 0)
             .await
             .expect("export");
         assert_eq!(exported.items, 1);
 
+        let dst_dir = tempdir().expect("dst");
+        let paths2 = LibraryPaths::new(dst_dir.path());
+        paths2.ensure_dirs().expect("dirs");
         let db2 = LibraryDb::open_in_memory().await.expect("db2");
-        let first = import_library(&db2, export_dir.path())
+        let first = import_library(&db2, &paths2, Path::new(&exported.directory))
             .await
             .expect("import 1");
         assert_eq!(first.imported_items, 1);
         assert_eq!(first.skipped_duplicate_items, 0);
 
-        let second = import_library(&db2, export_dir.path())
+        let second = import_library(&db2, &paths2, Path::new(&exported.directory))
             .await
             .expect("import 2");
         assert_eq!(second.imported_items, 0);
@@ -111,7 +119,7 @@ mod tests {
                         saved_at: None,
                         tags: None,
                         folder: None,
-                        note: Some("my own note".to_owned()),
+                        note: Some("what Pocket held".to_owned()),
                     },
                     ImportedLink {
                         url: "http://127.0.0.1/secret".to_owned(),
@@ -130,6 +138,30 @@ mod tests {
         assert_eq!(report.rejected, 1);
 
         let batch = report.batch.expect("batch id");
+        // The export's note is not the person's; renaming one is what makes it theirs.
+        let renamed = item::Entity::find()
+            .filter(item::Column::SourceUrl.eq("https://example.com/b"))
+            .one(db.conn())
+            .await
+            .expect("query")
+            .expect("b");
+        assert_eq!(renamed.note, "");
+        db.update_item_from_user(UpdateItemInput {
+            id: renamed.id,
+            title: Some("My B".to_owned()),
+            description: None,
+            body: None,
+            body_format: None,
+            note: None,
+            source_url: None,
+            source_label: None,
+            local_asset_path: None,
+            thumbnail_path: None,
+            metadata: None,
+            metadata_patch: None,
+        })
+        .await
+        .expect("rename");
         let undo = undo_link_import(&db, &batch).await.expect("undo");
         assert_eq!(undo.removed.len(), 1);
         assert_eq!(undo.kept, 1);

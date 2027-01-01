@@ -113,33 +113,11 @@ it is not running. `tools/smoke/agent.ts` runs them and `inkling mcp` from a pac
 
 ### Triage
 
-`inkling triage` is `apps/desktop/src/triage/cli.ts`, bundled as `dist/desktop/cli.mjs`. It runs on
-the packaged Electron as Node.js, through `resources/bin/inkling.cmd` on Windows and the app's own
-binary elsewhere; no screen of the app leads to it. On Windows `inkling.cmd path add` puts that
-folder on the user's own PATH, through `user-path.ps1`; `path remove` and the uninstaller take it
-off.
+`inkling-command triage` is `crates/inkling-cli/src/triage.rs`, with its guide for the agent in
+`triage_playbook.md` beside it. The counts come from `inkling_db::check_library`, which opens the
+database read only. Issues follow `.github/ISSUE_TEMPLATE/via-triage.yml`; keep the field names and
+the guide in step.
 
-`npx inkling-app@latest triage` is the same file, bundled by `bun run build:triage` into
-`.artifacts/inkling-app` to run on the user's own Node.js (20 or later; the library check needs
-22.13). It works when inkling is damaged or was never installed: it reads the installed app's version
-from its files and its last launch from the log (`installed-app.ts`), and goes on without a library.
-It can be newer or older than the app, so it never reports its own version or schema as the app's.
-The package holds only inkling's own code, which the build checks. From a clone, `bun run triage` does
-the same, on the installed app's library or on the one `--library-directory` names.
-
-What the agent does is in `.github/triage/PLAYBOOK.md`, which ships
-with the app and is read again from `main`, so a change there reaches older versions too. Its issues
-follow `.github/ISSUE_TEMPLATE/via-triage.yml`; keep the field names and the guide in step.
-
-The web preview serves the demo seed in `apps/renderer/src/library/preview/` from
-memory, only in `dev` and in `build:web`'s preview mode, which writes `dist/web`.
-The site's interactive library at `/demo/` is the same preview built in `site`
-mode: the site's `dev` and `build` scripts build it into `apps/site/public/demo`
-first. It swaps in the seed in `preview/site/`: Unsplash photos whose credits the
-site's `/credits` page lists, which the dev seed's photos do not have, resized to
-480px WebP. It also swaps `library/connection.ts` for `preview/site/connection.ts`,
-which reaches only the in-memory library, so the demo ships no RPC client. The
-build fails if a dev seed file or Effect still reaches it.
 `dev:app` runs the app on `.dev-library/` in the worktree, which
 `tools/dev/seeded-library.ts` fills with the same seed on first run, so both dev
 modes show the same library and a dev run can never touch or stamp the real one.
@@ -154,35 +132,24 @@ reference reached them. electron-builder packs only those two folders, and every
 packaging command goes through `build:app`, so no shipped package carries the
 ~12 MB seed.
 
-The marketing site deploys from a Vercel project whose root directory is
-`apps/site`; `apps/site/vercel.json` installs the Bun in `.bun-version` and
-serves `apps/site/dist/client`. Its download buttons link the installers of the
-latest GitHub release, looked up once per build. Build it with
-`bun run build:site`, which runs Vite on Node: under the Bun runtime, StyleX's
-production media-query parser fails.
+The marketing site deploys to Cloudflare Workers Static Assets (`inkling-site`)
+from `apps/site/wrangler.jsonc` and `apps/site/worker.ts`, serving
+`apps/site/dist/client` on `getinkling.dev` and `www.getinkling.dev`. Its
+download buttons link the installers of the latest GitHub release, looked up
+once per build. Build it with `bun run build:site`.
 
 Iterate on the site with `bun run dev:site` (hot reload; read the port from its
-output). At start it rebuilds `/demo/` only if something the demo is built from changed, so restart it to see renderer changes there. To open it from another machine, press `t + enter` in its terminal, or start it with `bun run dev:site:tunnel`: it prints a trycloudflare.com address served through `cloudflared`. The first use downloads a pinned `cloudflared` into `node_modules/.cache/cloudflared/`, checks its checksum, and reuses it until the worktree's settle action deletes `node_modules`; the version and checksums are in `apps/site/tunnel.ts`. The address is public and a dev server hands out the worktree's source, so close the tunnel (`t + enter` again) when done. Vercel's automatic Git deployments are disabled in
-`apps/site/vercel.json`. The `Site preview` workflow invokes Vercel only for a
-same-repository PR targeting `main` that changes `apps/site`,
-`apps/renderer`, the site's imported `packages/contracts`, `packages/ingestion`,
-`packages/rpc-electron` or `packages/ui`, or a shared dependency or toolchain file. It runs
-`tools/ci/site-deploy.ts preview`, which deploys with the Vercel CLI and updates
-one PR comment with the preview URL. Fork and Dependabot PRs do not get Vercel secrets or
-previews.
+output). To open it from another machine, press `t + enter` in its terminal, or start it with `bun run dev:site:tunnel`: it prints a trycloudflare.com address served through `cloudflared`. The first use downloads a pinned `cloudflared` into `node_modules/.cache/cloudflared/`, checks its checksum, and reuses it until the worktree's settle action deletes `node_modules`; the version and checksums are in `apps/site/tunnel.ts`. The address is public and a dev server hands out the worktree's source, so close the tunnel (`t + enter` again) when done.
 
 The `Deploy site` workflow (`.github/workflows/site-deploy.yml`) is the only
 path to the production domain. It runs on every push to `main` whose paths match
-the preview filter above; keep the two lists in sync. The Release workflow dispatches it after each nightly publishes (the
+the site filter. The Release workflow dispatches it after each nightly publishes (the
 workflow token emits no release event, so a `release` trigger would not fire);
 after publishing a stable release, run `gh workflow run site-deploy.yml` to pick
 up the new installers. On the `site-production` GitHub environment, which
-deploys only from `main`, `tools/ci/site-deploy.ts production` builds a
-production deployment with no domain, promotes it through the Vercel API, and
-fails unless getinkling.dev then points at that deployment. A failed build leaves the previous site live. A newer push replaces a
-deploy still waiting in the queue. Both environments hold the `VERCEL_TOKEN`,
-`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` secrets; `site-staging`, used only by
-previews, allows `main` plus `refs/pull/*/merge`.
+deploys only from `main`, `cargo run --profile ci -p inkling-xtask -- site-deploy production`
+deploys `apps/site/dist/client` via Wrangler using the `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID` secrets. A failed build leaves the previous site live.
 
 Packaged builds bundle the embedding models; [models.md](../models.md) covers how
 development builds fetch them. `bun run dist` runs electron-builder on Node,

@@ -1,32 +1,31 @@
-# Item-stage reading page
+# Item text
 
-An item with words and no picture shows those words as a scrolling page on the item stage instead of the card's artwork. Notes render Markdown structure without its markers (headings, lists, to-dos, quotes and code), articles render their extracted text or else their summary with a `<site> · Article` line, and files render their description. The stage shows at most 4000 characters, ending mid-text on an ellipsis; a truncated note gets **Open the full note**, which reaches its editor, and a truncated article gets **Read the full article**, which reaches the reader. Status: **driven** on Linux and Windows.
+The Inspector shows text read from a picture or PDF, or a link's description, when that text is not already the main stage content. Notes, quotes, and items with body text on stage do not repeat it there. The panel is selectable, scrollable, capped at 20,000 characters, and ends with an ellipsis when truncated.
 
-## Sub-features
+The Inspector uses the open item when detail is open; otherwise it uses the first selected card. It also shows the item heading, measured color swatches except for quotes, imported source metadata, Pile membership rows, Details rows, Similar items when present, and Save/Trash footer actions for the open item. Details currently include Type, From, and image dimensions when metadata has positive width and height.
 
-- `item-reading-note` a note without a picture reads as a page of its Markdown blocks on the item stage.
-- `item-reading-article` an article without a picture reads its extracted text or summary, preceded by `<site> · Article`.
-- `item-reading-truncate` the page stops at 4000 characters on a whole word where one is available and marks the text truncated.
-- `item-reading-open-full` `open-full-text` opens the whole text in the surface that owns it: the note editor for a note, the reader for an article.
+## User path
 
-## How to get to it (user POV)
+- Open an item or select one card with the Inspector visible.
+- Text panel key: `inspector-item-text`; Details table: `inspector-details-table`; palette row: `inspector-palette`; imported section: `inspector-imported`.
 
-- Open a note, article or file with words and no picture. Read the page on the stage; when it ends early, choose **Open the full note** or **Read the full article**.
+## Prove it live
 
-## Driving it through the app
+1. In fixture `demo`, open a PDF-like or image item if the current interactive seed exposes one. Because the seed is kind-poor, use a static scene or focused fixture when the feature depends on real OCR/PDF text.
+2. Inspect `inspector-item-text`, scroll it, and select/copy behavior visually. Do not use the real clipboard.
+3. Toggle Inspector closed and open with Ctrl/Cmd+Alt+I or `inspector-toggle`; inspect state.
+4. Select one card without opening it and inspect the same panel follows that selection.
+5. When changing truncation, use a generated long fixture or Rust test and check the 20,000-character cap.
+6. For imported links, inspect `inspector-imported` shows source app, folder breadcrumbs, tags, and imported note separately from the person's margin note.
 
-Preconditions: seeded desktop run. The seed has no deterministic note over 4000 characters, so create one through the real note capture path. `$I command type` accepts up to 10000 characters, enough for the fixture.
+## Automated coverage
 
-- **Create the fixture.** `$I command addNote`, wait for `state.focus` `{textbox, Note}`, type a Markdown fixture over 4000 characters (headings, a to-do list and a quote exercise the block rendering), then `$I command press key=Enter mod=true` saves it. Prove the stored length with `$I db "SELECT id,length(body) chars FROM items WHERE body LIKE '# Field notes%'"`.
-- **Open the item.** `$I command navigate to=/item/<id>`. The stage is a scrolling reading page: Markdown markers are gone, headings and list structure remain, and a leading copy of the card title is dropped. `$I snap <name>`.
-- **Truncation.** When the body is over 4000 characters, `state.controls` includes `open-full-text` with label `Open the full note`. `$I snap <name>` shows the page ending in an ellipsis and the button at its end (scroll the stage if needed; the control is in `state` whether or not the accessibility tree exposes it).
-- **Open the whole note.** `$I command click control=open-full-text` → `state.route` is `/item/<id>/write` and focus returns to `{textbox, Note}`. `$I snap <name>`. `$I command back` returns to `/item/<id>`.
-- **Article shape.** For an article with no picture, the page's first line is `<site> · Article`; when the extracted text truncates, the button reads `Read the full article` and opens `/item/<id>/read`, the surface covered by [item-reader](./item-reader.md).
+- `cargo test -p inkling-app --test item_text`: OCR/PDF/link text appears in Inspector, stage text is not duplicated, and long text truncates.
+- `cargo test -p inkling-app --test picture_colors`: measured image colors appear as swatches.
+- `cargo test -p inkling-app --test pdf_pages`: PDF stage plus Edit transition; extracted text backend behavior is separate.
+- `cargo test -p inkling-qa --test link_import`: imported folder/tag/note metadata persists and is searchable; inspect its panel presentation live or statically when changing it.
+- `inkling-qa run`: `margin_note_search_and_file_filter` covers margin-note search, not this text panel.
 
-## Gotchas
+## Left out
 
-- This is not the reader route. The reading page lives inside `/item/<id>` and uses the item's own words only when it has no picture or post artwork to show.
-- Notes render as Markdown for display only: the markers are removed, and a horizontal rule is skipped. Plain article and file text keeps every character but collapses whitespace runs inside each line.
-- The 4000-character cap counts characters after parsing starts, not the raw body's exact first 4000 in every case; assert the control and ellipsis, not a byte count.
-- The item view's `edit-note` control reaches the same note editor whether or not the text truncates. `open-full-text` proves the reading page's own exit.
-- Typed fixtures do not round-trip Markdown shortcuts: `type` enters the WYSIWYG editor as keystrokes, so a typed `- [x]` stays literal text and serializes escaped (`\[x\]`), and each typed blank line doubles in the stored body (every newline becomes its own paragraph). Neither is a rendering defect — seed rows written as real task lists render checkboxes with struck-through checked items (proven on `seed-note-packing` on 2026-12-22). Type the fixture for length and structure, and keep the truncation fixture well over 4000 characters of prose: 4213 stored characters of marker-heavy text parsed under the cap and showed no `open-full-text` on 2026-12-22, while 8261 mostly-prose characters did.
+Real OCR quality, PDF extraction quality, image decoding, and background extraction timing are backend/machine coverage. The interactive fixture has no job worker, so do not infer them from demo cards.

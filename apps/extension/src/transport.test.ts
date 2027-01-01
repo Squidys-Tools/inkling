@@ -1,18 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
-  captureCompanionPort,
   captureReceiverPorts,
-  deliveryPortsToTry,
   isAllowedServerEndpointUrl,
   isPairingToken,
   portsToTry,
   validatePairingToken,
 } from "./connection.ts";
-import {
-  buildCaptureDeepLink,
-  findReceiver,
-  postPayloadViaConnectRpc,
-} from "./transport.ts";
+import { buildCaptureDeepLink, findReceiver, postPayloadViaConnectRpc } from "./transport.ts";
 
 describe("inkling-extension Connect-RPC transport", () => {
   test("builds inkling://capture deep-link fallback", () => {
@@ -63,18 +57,11 @@ describe("inkling-extension Connect-RPC transport", () => {
     expect(found).toEqual({ state: "connected", port: 41930 });
   });
 
-  test("prioritizes known receiver port in portsToTry and deliveryPortsToTry", () => {
+  test("tries the port that last answered first", () => {
+    const [first, second, third] = captureReceiverPorts;
     expect(portsToTry(undefined)).toEqual(captureReceiverPorts);
     expect(portsToTry(99999)).toEqual(captureReceiverPorts);
-    expect(portsToTry(41932)).toEqual([41932, 41930, 41931, 41933, 41934]);
-    expect(deliveryPortsToTry(41933)).toEqual([
-      captureCompanionPort,
-      41933,
-      41930,
-      41931,
-      41932,
-      41934,
-    ]);
+    expect(portsToTry(third)).toEqual([third, first, second]);
   });
 
   test("validates ASCII alphanumeric bearer pairing tokens strictly", () => {
@@ -124,11 +111,11 @@ describe("inkling-extension Connect-RPC transport", () => {
     }
 
     await expect(
-      postPayloadViaConnectRpc(
-        "http://evil.example:41930",
-        "pair-tok",
-        { kind: "page", url: "https://getinkling.dev", title: "Inkling" },
-      ),
+      postPayloadViaConnectRpc("http://evil.example:41930", "pair-tok", {
+        kind: "page",
+        url: "https://getinkling.dev",
+        title: "Inkling",
+      }),
     ).rejects.toThrow(/HTTPS or loopback HTTP/);
   });
 });

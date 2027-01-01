@@ -12,7 +12,10 @@ workspace = true
 image.workspace = true
 inkling-media = { path = "../inkling-media" }
 serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

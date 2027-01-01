@@ -2,6 +2,7 @@ use crate::files::repair_file_notes;
 use crate::handlers::{JobContext, execute_job};
 use crate::indexer::Indexer;
 use crate::lanes::{HEAVY_KINDS, JobLane, OCR_KINDS, SLOW_KINDS};
+use inkling_ai::ImageEmbedder;
 use inkling_core::now_millis;
 use inkling_db::repo::jobs::JobKinds;
 use inkling_protocol::{Job, LibraryChange};
@@ -81,6 +82,7 @@ pub struct JobRunner {
     fast_workers: usize,
     heavy_workers: usize,
     changes: Option<broadcast::Sender<LibraryChange>>,
+    pictures: Option<Arc<dyn ImageEmbedder>>,
     poll_interval: Duration,
     max_poll_interval: Duration,
 }
@@ -93,9 +95,17 @@ impl JobRunner {
             fast_workers: fast_workers.max(1),
             heavy_workers: heavy_workers.max(1),
             changes: None,
+            pictures: None,
             poll_interval: DEFAULT_POLL_MIN,
             max_poll_interval: DEFAULT_POLL_MAX,
         }
+    }
+
+    /// Also looks at pictures, so that ones that look alike are found.
+    #[must_use]
+    pub fn with_pictures(mut self, model: Arc<dyn ImageEmbedder>) -> Self {
+        self.pictures = Some(model);
+        self
     }
 
     /// Announces each job's progress, so that a card changes when its job does.
@@ -238,7 +248,11 @@ impl JobRunner {
     /// `shutdown` signals `true`. The indexer has its own task, so a model download
     /// or a long document never holds up a capture's jobs.
     pub fn spawn(self: Arc<Self>, shutdown: watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
-        let indexer = Indexer::new(Arc::clone(&self.ctx)).spawn(shutdown.clone());
+        let mut indexer = Indexer::new(Arc::clone(&self.ctx));
+        if let Some(pictures) = &self.pictures {
+            indexer = indexer.with_pictures(Arc::clone(pictures));
+        }
+        let indexer = indexer.spawn(shutdown.clone());
         tokio::spawn(async move {
             match repair_file_notes(&self.ctx.db, &self.ctx.paths).await {
                 Ok(repaired) => {

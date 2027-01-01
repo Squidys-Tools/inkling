@@ -11,7 +11,7 @@ pub struct ScoredSearchHit {
 
 #[inline]
 #[must_use]
-fn sanitize_score(score: f32) -> f32 {
+const fn sanitize_score(score: f32) -> f32 {
     if score.is_finite() {
         score
     } else {
@@ -27,9 +27,9 @@ pub(crate) fn cmp_scored_hits(left: &ScoredSearchHit, right: &ScoredSearchHit) -
         .then_with(|| left.id.cmp(&right.id))
 }
 
-/// Merges fresh semantic/full search hits onto already-visible instant matches
-/// without shifting the visual position of any card already on screen
-/// (100% parity with Inkling's `searchQuery.ts` stability invariant).
+/// Merges fresh search hits onto already-visible instant matches without shifting on-screen cards.
+///
+/// Preserves Inkling's `searchQuery.ts` stability invariant while filtering out `removed_ids`.
 #[must_use]
 pub fn merge_stable_search_ids<S: std::hash::BuildHasher>(
     shown_ids: &[String],
@@ -60,8 +60,9 @@ pub fn merge_stable_search_ids<S: std::hash::BuildHasher>(
     out
 }
 
-/// Deduplicates and merges instant and semantic scored search hits by card ID,
-/// retaining the higher score per ID with preallocated `HashMap` and output `Vec`
+/// Deduplicates and merges instant and semantic scored search hits by card ID.
+///
+/// Retains the higher score per ID with preallocated `HashMap` and output `Vec`
 /// capacities to eliminate rehashing and buffer growth.
 #[must_use]
 pub fn merge_scored_search_hits(
@@ -109,8 +110,15 @@ pub fn top_k_search_hits(hits: &mut Vec<ScoredSearchHit>, limit: usize) {
     hits.sort_unstable_by(cmp_scored_hits);
 }
 
+#[inline]
+#[must_use]
+fn cmp_borrowed_hits(left: &(&str, f32), right: &(&str, f32)) -> Ordering {
+    right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0))
+}
+
 /// Deduplicates and merges instant and semantic scored search hits, returning only
-/// the top `limit` hits using partial `O(N + K log K)` selection.
+/// the top `limit` hits using partial `O(N + K log K)` selection without cloning
+/// discarded card IDs.
 #[must_use]
 pub fn merge_top_k_search_hits(
     instant_hits: &[ScoredSearchHit],
@@ -125,26 +133,35 @@ pub fn merge_top_k_search_hits(
         return Vec::new();
     }
     let mut index_by_id: HashMap<&str, usize> = HashMap::with_capacity(max_hits);
-    let mut merged: Vec<ScoredSearchHit> = Vec::with_capacity(max_hits);
+    let mut merged: Vec<(&str, f32)> = Vec::with_capacity(max_hits);
 
     for hit in instant_hits.iter().chain(full_hits.iter()) {
         let score = sanitize_score(hit.score);
-        if let Some(&pos) = index_by_id.get(hit.id.as_str()) {
-            if score > merged[pos].score {
-                merged[pos].score = score;
+        let id = hit.id.as_str();
+        if let Some(&pos) = index_by_id.get(id) {
+            if score > merged[pos].1 {
+                merged[pos].1 = score;
             }
         } else {
             let pos = merged.len();
-            index_by_id.insert(hit.id.as_str(), pos);
-            merged.push(ScoredSearchHit {
-                id: hit.id.clone(),
-                score,
-            });
+            index_by_id.insert(id, pos);
+            merged.push((id, score));
         }
     }
 
-    top_k_search_hits(&mut merged, limit);
+    if limit < merged.len() {
+        merged.select_nth_unstable_by(limit, cmp_borrowed_hits);
+        merged.truncate(limit);
+    }
+    merged.sort_unstable_by(cmp_borrowed_hits);
+
     merged
+        .into_iter()
+        .map(|(id, score)| ScoredSearchHit {
+            id: id.to_owned(),
+            score,
+        })
+        .collect()
 }
 
 #[cfg(test)]

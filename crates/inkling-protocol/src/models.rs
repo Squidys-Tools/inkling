@@ -43,28 +43,34 @@ impl ItemKind {
         }
     }
 
+    #[inline]
     pub fn parse(raw: &str) -> Option<Self> {
-        let trimmed = raw.trim();
-        if trimmed.eq_ignore_ascii_case("article") {
-            Some(Self::Article)
-        } else if trimmed.eq_ignore_ascii_case("image") {
-            Some(Self::Image)
-        } else if trimmed.eq_ignore_ascii_case("note") {
-            Some(Self::Note)
-        } else if trimmed.eq_ignore_ascii_case("pdf") {
-            Some(Self::Pdf)
-        } else if trimmed.eq_ignore_ascii_case("quote") {
-            Some(Self::Quote)
-        } else if trimmed.eq_ignore_ascii_case("video") {
-            Some(Self::Video)
-        } else if trimmed.eq_ignore_ascii_case("post") {
-            Some(Self::Post)
-        } else if trimmed.eq_ignore_ascii_case("book") {
-            Some(Self::Book)
-        } else if trimmed.eq_ignore_ascii_case("file") {
-            Some(Self::File)
-        } else {
-            None
+        let raw_bytes = raw.as_bytes();
+        let bytes = match (raw_bytes.first(), raw_bytes.last()) {
+            (Some(&first), Some(&last))
+                if first.is_ascii_alphabetic() && last.is_ascii_alphabetic() =>
+            {
+                raw_bytes
+            }
+            _ => raw.trim().as_bytes(),
+        };
+        match bytes.len() {
+            3 if bytes.eq_ignore_ascii_case(b"pdf") => Some(Self::Pdf),
+            4 => match bytes[0] | 0x20 {
+                b'n' if bytes.eq_ignore_ascii_case(b"note") => Some(Self::Note),
+                b'p' if bytes.eq_ignore_ascii_case(b"post") => Some(Self::Post),
+                b'b' if bytes.eq_ignore_ascii_case(b"book") => Some(Self::Book),
+                b'f' if bytes.eq_ignore_ascii_case(b"file") => Some(Self::File),
+                _ => None,
+            },
+            5 => match bytes[0] | 0x20 {
+                b'i' if bytes.eq_ignore_ascii_case(b"image") => Some(Self::Image),
+                b'q' if bytes.eq_ignore_ascii_case(b"quote") => Some(Self::Quote),
+                b'v' if bytes.eq_ignore_ascii_case(b"video") => Some(Self::Video),
+                _ => None,
+            },
+            7 if bytes.eq_ignore_ascii_case(b"article") => Some(Self::Article),
+            _ => None,
         }
     }
 
@@ -76,7 +82,7 @@ impl ItemKind {
 }
 
 /// Subset of item metadata sent over IPC for card rendering.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -105,10 +111,12 @@ pub struct CardMetadata {
     pub author: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub book: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<bool>,
 }
 
 /// Summary card record sent over IPC for grid virtualization.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryCard {
     pub id: String,
@@ -129,8 +137,42 @@ pub struct LibraryCard {
     pub updated_at: i64,
 }
 
+impl LibraryCard {
+    /// The words shown beside an item: what was read from a PDF or picture, else its
+    /// description. A picture's own caption wins, and text read from it shows only
+    /// when most of it looks like words.
+    #[must_use]
+    pub fn info_text(&self) -> &str {
+        let caption = self.description.as_deref().map_or("", str::trim);
+        let read = self.ocr_text.trim();
+        match ItemKind::parse_or_default(&self.kind) {
+            ItemKind::Image if !caption.is_empty() => caption,
+            ItemKind::Image if looks_like_words(read) => read,
+            ItemKind::Image => "",
+            ItemKind::Pdf if !read.is_empty() => read,
+            _ => caption,
+        }
+    }
+}
+
+fn looks_like_words(text: &str) -> bool {
+    let is_word = |token: &&str| {
+        if token.chars().all(|c| c.is_ascii_alphabetic()) {
+            token.len() >= 3 && token.contains(|c: char| "aeiouy".contains(c.to_ascii_lowercase()))
+        } else {
+            token.chars().all(char::is_alphabetic) && token.chars().count() >= 2
+        }
+    };
+    let tokens: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .collect();
+    let words = tokens.iter().copied().filter(is_word).count();
+    !tokens.is_empty() && words * 100 >= tokens.len() * 45
+}
+
 /// Full item record returned when viewing an individual item.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemDetail {
     pub id: String,
@@ -166,7 +208,7 @@ impl ItemDetail {
 }
 
 /// Item detail with article availability indicator.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRecord {
     #[serde(flatten)]
@@ -175,7 +217,7 @@ pub struct ItemRecord {
 }
 
 /// Item returned from capture/create operations with deduplication status.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapturedItem {
     #[serde(flatten)]
@@ -191,7 +233,7 @@ pub struct ItemContent {
     pub body_format: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardPage {
     pub cards: Vec<LibraryCard>,
@@ -327,6 +369,7 @@ pub mod job_kind {
     pub const EXTRACT_EPUB: &str = "extract-epub";
     pub const OCR_IMAGE: &str = "ocr-image";
     pub const OCR_PDF: &str = "ocr-pdf";
+    pub const ARTICLE_IMAGES: &str = "article-images";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -421,6 +464,74 @@ pub struct ImportReport {
     pub skipped_duplicate_spaces: u64,
     pub asset_files: u64,
     pub unverified_asset_files: u64,
+}
+
+/// What came with a link brought in from another app. It is kept in the item's
+/// `imported` metadata, apart from the person's own title and note.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ImportedFrom {
+    pub from: String,
+    pub batch: String,
+    pub at: i64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folder: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The Pile the import itself put the item in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space: Option<String>,
+    /// Set once the person has made the item their own, so that Undo leaves it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+    /// The person's edits set `edited`. The old desktop app did not write it: there, any
+    /// change after `at` was theirs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tracked: bool,
+}
+
+impl ImportedFrom {
+    /// The `metadata` key this is kept under.
+    pub const KEY: &str = "imported";
+    const MOST_LABELS: usize = 30;
+    const LABEL_CHARS: usize = 100;
+    const NOTE_CHARS: usize = 10_000;
+
+    /// Bounds what another app's export can put on one item.
+    #[must_use]
+    pub fn new(
+        from: &str,
+        batch: &str,
+        at: i64,
+        tags: &[String],
+        folder: &[String],
+        note: Option<&str>,
+    ) -> Self {
+        let cut = |text: &str, most: usize| -> Option<String> {
+            let text: String = text.trim().chars().take(most).collect();
+            (!text.is_empty()).then_some(text)
+        };
+        let labels = |values: &[String]| {
+            values
+                .iter()
+                .filter_map(|value| cut(value, Self::LABEL_CHARS))
+                .take(Self::MOST_LABELS)
+                .collect()
+        };
+        Self {
+            from: cut(from, 60).unwrap_or_else(|| "another app".to_owned()),
+            batch: batch.to_owned(),
+            at,
+            tags: labels(tags),
+            folder: labels(folder),
+            note: note.and_then(|note| cut(note, Self::NOTE_CHARS)),
+            space: None,
+            edited: false,
+            tracked: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -575,6 +686,27 @@ pub(crate) mod serde_bytes_b64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_shows_its_caption_or_only_readable_text() {
+        let mut card: LibraryCard = serde_json::from_value(serde_json::json!({
+            "id": "a", "kind": "image", "title": null, "description": null,
+            "sourceUrl": null, "sourceLabel": null, "localAssetPath": null,
+            "thumbnailPath": null, "ocrText": "l1 ||| Zx 7 qq ~ rn 4O", "createdAt": 0,
+            "archived": false, "metadata": {}, "hasArticleContent": false, "updatedAt": 0
+        }))
+        .expect("a card");
+        assert_eq!(card.info_text(), "", "stray marks are not words");
+
+        "PLEASE KEEP THIS DOOR CLOSED".clone_into(&mut card.ocr_text);
+        assert_eq!(card.info_text(), "PLEASE KEEP THIS DOOR CLOSED");
+
+        card.description = Some("A wolf standing in snow.".to_owned());
+        assert_eq!(card.info_text(), "A wolf standing in snow.");
+
+        "pdf".clone_into(&mut card.kind);
+        assert_eq!(card.info_text(), "PLEASE KEEP THIS DOOR CLOSED");
+    }
 
     #[test]
     fn item_kind_matches_wire_names() {

@@ -9,5 +9,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+hayro = "0.10"
 lopdf = { version = "0.35", default-features = false, features = ["nom_parser"] }
 thiserror.workspace = true

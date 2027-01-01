@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
-import { collectBom } from "../../packages/inkling-bom/src/collect.ts";
+import { collectBom } from "./bom/collect.ts";
 
 const VIRTUAL_ID = "virtual:inkling-bom";
 const RESOLVED_ID = `\0${VIRTUAL_ID}`;

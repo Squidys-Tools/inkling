@@ -35,7 +35,7 @@ const links: Record<Group, Entry[]> = {
       image: "app/reader",
     },
     {
-      name: "Spaces",
+      name: "Piles & Trails",
       href: "/#spaces",
       detail: "Collections that can fill themselves.",
       image: "app/kyotospace",
@@ -43,8 +43,8 @@ const links: Record<Group, Entry[]> = {
     {
       name: "Live demo",
       href: "/#try",
-      detail: "The real app, with a sample library.",
-      image: "nav/try",
+      detail: "Try the sample library right in your browser.",
+      image: "app/library",
     },
   ],
   Resources: [
@@ -66,7 +66,15 @@ const bar: ({ group: Group } | { name: string; href: string })[] = [
   { name: "Download", href: "/download" },
 ];
 
-function Menu({ group, close, cloudPages }: { group: Group; close: () => void; cloudPages: boolean }) {
+function Menu({
+  group,
+  close,
+  cloudPages,
+}: {
+  group: Group;
+  close: () => void;
+  cloudPages: boolean;
+}) {
   const [preview, setPreview] = useState(0);
   const [hot, setHot] = useState<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -82,32 +90,34 @@ function Menu({ group, close, cloudPages }: { group: Group; close: () => void; c
         {...stylex.props(s.entries)}
       >
         <Highlight target={hot ?? (product ? preview : null)} list={list} />
-        {links[group].filter((entry) => cloudPages || !isGatedCloudPath(entry.href)).map((entry, i) => (
-          <a
-            key={entry.href}
-            href={entry.href}
-            target={entry.external ? "_blank" : undefined}
-            rel={entry.external ? "noreferrer" : undefined}
-            onClick={close}
-            onPointerEnter={() => {
-              setPreview(i);
-              setHot(i);
-            }}
-            onFocus={() => {
-              setPreview(i);
-              setHot(i);
-            }}
-            {...stylex.props(base.link, base.focus, s.entry)}
-          >
-            <span {...stylex.props(s.name)}>
-              <span>{entry.name}</span>
-              {entry.external && (
-                <Icon icon={ArrowUpRightIcon} size={13} strokeWidth={2.4} aria-hidden="true" />
-              )}
-            </span>
-            {entry.detail && <span {...stylex.props(s.detail)}>{entry.detail}</span>}
-          </a>
-        ))}
+        {links[group]
+          .filter((entry) => cloudPages || !isGatedCloudPath(entry.href))
+          .map((entry, i) => (
+            <a
+              key={entry.href}
+              href={entry.href}
+              target={entry.external ? "_blank" : undefined}
+              rel={entry.external ? "noreferrer" : undefined}
+              onClick={close}
+              onPointerEnter={() => {
+                setPreview(i);
+                setHot(i);
+              }}
+              onFocus={() => {
+                setPreview(i);
+                setHot(i);
+              }}
+              {...stylex.props(base.link, base.focus, s.entry)}
+            >
+              <span {...stylex.props(s.name)}>
+                <span>{entry.name}</span>
+                {entry.external && (
+                  <Icon icon={ArrowUpRightIcon} size={13} strokeWidth={2.4} aria-hidden="true" />
+                )}
+              </span>
+              {entry.detail && <span {...stylex.props(s.detail)}>{entry.detail}</span>}
+            </a>
+          ))}
       </div>
       {product && (
         <div {...stylex.props(s.preview)}>
@@ -219,67 +229,71 @@ export function Header() {
             }}
             onPointerEnter={() => window.clearTimeout(delay.current)}
           >
-            {bar.filter((slot) => "group" in slot || cloudPages || !isGatedCloudPath(slot.href)).map((slot) => {
-              if (!("group" in slot)) {
+            {bar
+              .filter((slot) => "group" in slot || cloudPages || !isGatedCloudPath(slot.href))
+              .map((slot) => {
+                if (!("group" in slot)) {
+                  return (
+                    <a
+                      key={slot.href}
+                      href={slot.href}
+                      onPointerEnter={() => setGroup(null)}
+                      onClick={close}
+                      {...stylex.props(base.link, base.focus, s.item)}
+                    >
+                      {slot.name}
+                    </a>
+                  );
+                }
+                const name = slot.group;
                 return (
-                  <a
-                    key={slot.href}
-                    href={slot.href}
-                    onPointerEnter={() => setGroup(null)}
-                    onClick={close}
-                    {...stylex.props(base.link, base.focus, s.item)}
+                  <div
+                    key={name}
+                    onPointerEnter={(e) => {
+                      if (!mobile && e.pointerType === "mouse") setGroup(name);
+                    }}
                   >
-                    {slot.name}
-                  </a>
+                    <button
+                      type="button"
+                      data-flyout={name}
+                      aria-expanded={group === name}
+                      aria-controls={group === name ? `menu-${name}` : undefined}
+                      onClick={(e) => {
+                        if (
+                          mobile ||
+                          !e.detail ||
+                          group !== name ||
+                          (e.nativeEvent instanceof PointerEvent &&
+                            e.nativeEvent.pointerType === "touch")
+                        )
+                          setGroup(group === name ? null : name);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setGroup(name);
+                          requestAnimationFrame(() =>
+                            document.querySelector<HTMLAnchorElement>(`#menu-${name} a`)?.focus(),
+                          );
+                        }
+                      }}
+                      {...stylex.props(base.button, base.focus, s.item, group === name && s.active)}
+                    >
+                      {name}
+                      <Icon
+                        icon={ChevronDownIcon}
+                        size={9}
+                        strokeWidth={4}
+                        aria-hidden="true"
+                        {...stylex.props(s.chevron, group === name && s.up)}
+                      />
+                    </button>
+                    {mobile && group === name && (
+                      <Menu group={name} close={close} cloudPages={cloudPages} />
+                    )}
+                  </div>
                 );
-              }
-              const name = slot.group;
-              return (
-                <div
-                  key={name}
-                  onPointerEnter={(e) => {
-                    if (!mobile && e.pointerType === "mouse") setGroup(name);
-                  }}
-                >
-                  <button
-                    type="button"
-                    data-flyout={name}
-                    aria-expanded={group === name}
-                    aria-controls={group === name ? `menu-${name}` : undefined}
-                    onClick={(e) => {
-                      if (
-                        mobile ||
-                        !e.detail ||
-                        group !== name ||
-                        (e.nativeEvent instanceof PointerEvent &&
-                          e.nativeEvent.pointerType === "touch")
-                      )
-                        setGroup(group === name ? null : name);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowDown") {
-                        e.preventDefault();
-                        setGroup(name);
-                        requestAnimationFrame(() =>
-                          document.querySelector<HTMLAnchorElement>(`#menu-${name} a`)?.focus(),
-                        );
-                      }
-                    }}
-                    {...stylex.props(base.button, base.focus, s.item, group === name && s.active)}
-                  >
-                    {name}
-                    <Icon
-                      icon={ChevronDownIcon}
-                      size={9}
-                      strokeWidth={4}
-                      aria-hidden="true"
-                      {...stylex.props(s.chevron, group === name && s.up)}
-                    />
-                  </button>
-                  {mobile && group === name && <Menu group={name} close={close} cloudPages={cloudPages} />}
-                </div>
-              );
-            })}
+              })}
             <Flyout
               group={mobile ? null : group}
               order={groups}

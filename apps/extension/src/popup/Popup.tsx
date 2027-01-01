@@ -4,11 +4,10 @@ import { color, font, motion, radius, space, text } from "inkling-ui/tokens.styl
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, type ReactNode, type Ref, useRef, useState } from "react";
 import browser from "webextension-polyfill";
-import { CardFace } from "../../../renderer/src/cards/CardFace.tsx";
-import { toCardView } from "../../../renderer/src/library/cardModel.ts";
-import { Mascot } from "../../../renderer/src/mascot/Mascot.tsx";
 import { deliver } from "../deliver";
 import type { Choice } from "../page";
+import { Mascot } from "./Mascot";
+import { Preview } from "./Preview";
 
 type Connection = "connected" | "unpaired" | "refused" | "silent";
 type Status =
@@ -17,14 +16,6 @@ type Status =
   | { step: "done"; delivery: "saved" | "sent" }
   | { step: "failed"; message: string };
 
-const ignore = () => {};
-// An article card's own height. A taller card, a long quote or a portrait
-// image, is zoomed down to it: Chrome stops a popup growing at 600px.
-const cardMaxHeight = 262;
-function fitCard(element: HTMLDivElement | null) {
-  const height = element?.offsetHeight ?? 0;
-  if (element && height > cardMaxHeight) element.style.zoom = String(cardMaxHeight / height);
-}
 const label = (noun: string) => noun.charAt(0).toUpperCase() + noun.slice(1);
 const sentence = (message: string) =>
   `${message.startsWith("inkling") ? message : label(message)}.`;
@@ -62,7 +53,6 @@ function SaveForm({ choices, connection }: { choices: Choice[]; connection: Conn
   const choice = choices.find((candidate) => candidate.id === choiceId) ?? choices[0]!;
   const value = fields[choice.id] ?? "";
   const { payload, card } = choice.build(value);
-  const view = toCardView(card);
   const busy = status.step === "saving" || status.step === "done";
 
   const save = async (event: FormEvent) => {
@@ -105,25 +95,12 @@ function SaveForm({ choices, connection }: { choices: Choice[]; connection: Conn
       connection={connection}
       mascotRef={mascotRef}
     >
-      <div {...stylex.props(styles.stage)}>
-        <div
-          ref={cardRef}
-          inert
-          {...stylex.props(styles.card, flight && styles.fly(flight.x, flight.y))}
-        >
-          {/* A new card or field text can change the card's height; a new element is measured again. */}
-          <div key={`${choice.id}:${value}`} ref={fitCard} {...stylex.props(styles.fit)}>
-            <CardFace
-              view={view}
-              index={0}
-              processing={undefined}
-              onOpen={ignore}
-              onRead={ignore}
-              onMenu={ignore}
-              onRetry={ignore}
-            />
-          </div>
-        </div>
+      <div
+        ref={cardRef}
+        inert
+        {...stylex.props(styles.card, flight && styles.fly(flight.x, flight.y))}
+      >
+        <Preview card={card} />
       </div>
       <form onSubmit={save} {...stylex.props(styles.form)}>
         {choices.length > 1 && (
@@ -259,25 +236,12 @@ const styles = stylex.create({
     letterSpacing: "-0.01em",
     lineHeight: 1.2,
   },
-  stage: {
-    display: "flex",
-    justifyContent: "center",
-    paddingBlock: space.s4,
-    paddingInline: space.s4,
-    borderRadius: radius.frame,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.border,
-    backgroundColor: color.sunken,
-  },
   card: {
     transformOrigin: "center",
     transitionProperty: "transform, opacity",
     transitionDuration: motion.delight,
     transitionTimingFunction: motion.exit,
   },
-  // Near the library grid's own column width, so a title wraps as it will there.
-  fit: { width: "272px", marginBottom: "-12px" },
   fly: (x: number, y: number) => ({
     transform: `translate(${x}px, ${y}px) scale(0.08)`,
     opacity: 0,

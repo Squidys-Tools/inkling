@@ -25,6 +25,12 @@ pub enum UpdateError {
     AssetTooLarge,
     #[error("download cancelled")]
     Cancelled,
+    #[error("This copy of inkling can't update itself. Get the new version from getinkling.dev.")]
+    CannotSelfUpdate,
+    #[error("The release has no checksum, so the download can't be verified.")]
+    Unverified,
+    #[error("{0}")]
+    Install(String),
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -49,7 +55,7 @@ pub struct ReleaseInfo {
     pub expected_sha256: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
 pub enum UpdatePhase {
     Idle,
@@ -66,9 +72,16 @@ pub enum UpdatePhase {
     Ready {
         release: ReleaseInfo,
         staged_path: PathBuf,
+        /// Why the last attempt to install this download failed.
+        install_error: Option<String>,
+    },
+    Installing {
+        release: ReleaseInfo,
     },
     Error {
         message: String,
+        /// Set when a download failed, so it can be retried.
+        release: Option<ReleaseInfo>,
     },
 }
 
@@ -76,6 +89,11 @@ pub enum UpdatePhase {
 pub struct UpdateState {
     pub current_version: String,
     pub channel: UpdateChannel,
-    pub automatic_checks: bool,
+    /// Download new versions unasked and install them as inkling quits.
+    pub automatic_updates: bool,
+    /// Whether this copy of inkling can replace itself with a download.
+    pub can_install: bool,
+    /// A version inkling set out to install on an earlier run and is not running now.
+    pub missed_install: Option<String>,
     pub phase: UpdatePhase,
 }

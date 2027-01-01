@@ -31,10 +31,10 @@ const MOST_WINDOWS: usize = 32;
 const MOST_BYTES: usize = 512 * 1024;
 
 #[derive(Debug, Clone)]
-struct ModelFile {
-    name: &'static str,
-    url: String,
-    sha256: String,
+pub(crate) struct ModelFile {
+    pub(crate) name: &'static str,
+    pub(crate) url: String,
+    pub(crate) sha256: String,
 }
 
 fn published_files() -> [ModelFile; 2] {
@@ -140,6 +140,7 @@ impl NomicEmbedder {
     ) -> Result<Vec<f32>, AiError> {
         let text = text.trim();
         let text = &text[..text.floor_char_boundary(MOST_BYTES)];
+        let prompt = format!("{prefix}: {text}");
         // A panic mid-inference leaves a session that can still be used.
         let mut lane = lane.lock().unwrap_or_else(PoisonError::into_inner);
         if lane.is_none() {
@@ -148,7 +149,9 @@ impl NomicEmbedder {
         let Some(model) = lane.as_mut() else {
             return Err(AiError::ModelUnavailable("not loaded".to_owned()));
         };
-        embed_windows(model, &format!("{prefix}: {text}"))
+        let result = embed_windows(model, &prompt);
+        drop(lane);
+        result
     }
 }
 
@@ -163,6 +166,10 @@ impl Embedder for NomicEmbedder {
 
     fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
         self.run(&self.documents, 2, "search_document", text)
+    }
+
+    fn picture_model(&self) -> Option<&str> {
+        Some(crate::PICTURE_MODEL)
     }
 
     fn embed_query(&self, text: &str) -> Result<Vec<f32>, AiError> {
@@ -207,11 +214,14 @@ impl Embedder for NomicEmbedder {
 pub fn onnx_environment() -> Result<ort::environment::Environment, AiError> {
     static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
     let mut environment = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(environment) = environment.as_ref() {
-        return Ok(environment.clone());
+    if let Some(existing) = environment.as_ref() {
+        let cloned = existing.clone();
+        drop(environment);
+        return Ok(cloned);
     }
     let built = ort::init().build().map_err(unavailable)?;
     *environment = Some(built.clone());
+    drop(environment);
     Ok(built)
 }
 
@@ -280,6 +290,9 @@ fn embed_windows(model: &mut Model, text: &str) -> Result<Vec<f32>, AiError> {
         count += length;
     }
 
+    if count == 0 {
+        return Err(AiError::Inference("the text has no tokens".to_owned()));
+    }
     #[allow(clippy::cast_precision_loss)]
     let count = count as f32;
     for value in &mut sum {
@@ -306,13 +319,14 @@ fn layer_normalize(vector: &mut [f32]) {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, byte| {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
         let _ = write!(out, "{byte:02x}");
-        out
-    })
+    }
+    out
 }
 
-fn hash_file(path: &Path) -> std::io::Result<String> {
+pub(crate) fn hash_file(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hash = Sha256::new();
     let mut part = vec![0; 1 << 20];
@@ -326,7 +340,7 @@ fn hash_file(path: &Path) -> std::io::Result<String> {
 
 /// The bytes land beside the target and move into place once they have proved
 /// whole, so a download that was cut off never passes for a model.
-async fn download(file: &ModelFile, target: &Path) -> Result<(), AiError> {
+pub(crate) async fn download(file: &ModelFile, target: &Path) -> Result<(), AiError> {
     let failed = |error: String| AiError::Download(format!("{}: {error}", file.name));
     if let Some(folder) = target.parent() {
         tokio::fs::create_dir_all(folder)

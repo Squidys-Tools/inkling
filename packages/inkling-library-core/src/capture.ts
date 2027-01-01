@@ -60,9 +60,6 @@ export type CaptureIntent = CaptureIntentV1;
 // tries each in turn, so neither side is ever told an address.
 export const captureReceiverPorts = [17872, 27872, 37872];
 
-// The companion has its own fixed port so it can accept captures while inkling is closed.
-export const captureCompanionPort = 47872;
-
 /** Where the extension hands the app the saves that went wrong, for its log. */
 export const extensionFailuresPath = "/v1/extension-failures";
 export const maxExtensionFailures = 20;

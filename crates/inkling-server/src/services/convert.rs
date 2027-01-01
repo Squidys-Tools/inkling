@@ -14,6 +14,7 @@ use inkling_protocol::{
     constant_time_eq,
 };
 use inkling_search::SearchError;
+use inkling_sync::SyncError;
 
 static CLIENT_HEADER: HeaderName = HeaderName::from_static("x-inkling-client");
 
@@ -68,6 +69,18 @@ pub fn authorize_state(
     }
 }
 
+/// Authorizes a save: the window's token, or the one a connected browser extension holds.
+/// Only `CaptureService` accepts the second.
+pub fn authorize_capture(state: &AppState, ctx: &RequestContext) -> Result<(), ConnectError> {
+    match extract_bearer_token(ctx) {
+        Some(tok) if state.verify_pairing_token(tok) || state.extension.verify(tok) => Ok(()),
+        _ => Err(ConnectError::new(
+            ErrorCode::Unauthenticated,
+            "unauthorized",
+        )),
+    }
+}
+
 pub fn require_desktop(scope: ClientScope, rpc: &str) -> Result<(), ConnectError> {
     if scope == ClientScope::Desktop {
         Ok(())
@@ -87,6 +100,18 @@ pub fn db_err(err: DbError) -> ConnectError {
     }
 }
 
+/// The renderer shows these as they are, so a folder that cannot be restored says why.
+pub fn sync_err(err: SyncError) -> ConnectError {
+    match err {
+        SyncError::Db(err) => db_err(err),
+        SyncError::InvalidArchive(msg) => ConnectError::new(ErrorCode::InvalidArgument, msg),
+        err @ (SyncError::UnsafePath(_) | SyncError::ImportLimitExceeded(_)) => {
+            ConnectError::new(ErrorCode::InvalidArgument, err.to_string())
+        }
+        other => ConnectError::new(ErrorCode::Internal, other.to_string()),
+    }
+}
+
 pub fn search_err(err: SearchError) -> ConnectError {
     match err {
         SearchError::Db(err) => db_err(err),
@@ -98,7 +123,7 @@ pub fn lib_err(err: LibraryError) -> ConnectError {
     ConnectError::new(ErrorCode::FailedPrecondition, err.message)
 }
 
-pub fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
+pub const fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
     EnumValue::Known(match kind {
         ItemKind::Article => pb::ItemKind::ITEM_KIND_ARTICLE,
         ItemKind::Image => pb::ItemKind::ITEM_KIND_IMAGE,
@@ -112,7 +137,7 @@ pub fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
     })
 }
 
-fn is_card_metadata_empty(meta: &CardMetadata) -> bool {
+const fn is_card_metadata_empty(meta: &CardMetadata) -> bool {
     meta.social.is_none()
         && meta.image_urls.is_none()
         && meta.image_dimensions.is_none()
@@ -126,6 +151,7 @@ fn is_card_metadata_empty(meta: &CardMetadata) -> bool {
         && meta.reading_minutes.is_none()
         && meta.author.is_none()
         && meta.book.is_none()
+        && meta.sample.is_none()
 }
 
 pub fn pb_card(card: LibraryCard) -> pb::LibraryCard {

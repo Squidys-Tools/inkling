@@ -2,11 +2,14 @@
 //! typed entities, structured schema migrations, WAL-tuned SQLite connection pool,
 //! and FTS5 indexing.
 
+mod check;
 pub mod entities;
 pub mod error;
 pub mod migration;
 pub mod repo;
+mod search_index;
 
+pub use check::{LibraryCheck, check_library};
 pub use error::DbError;
 pub use migration::Migrator;
 
@@ -38,12 +41,45 @@ const SQLITE_JOURNAL_SIZE_LIMIT: &str = "67108864";
 /// WAL auto-checkpoint threshold in pages.
 const SQLITE_WAL_AUTOCHECKPOINT: &str = "1000";
 
+/// Copies the SQLite database at `source` into the new file `destination`, reading it
+/// without writing to it. Committed rows still in its `-wal` file come along.
+pub async fn snapshot_database(source: &Path, destination: &Path) -> Result<(), DbError> {
+    let destination = destination
+        .to_str()
+        .ok_or_else(|| DbError::InvalidArgument("snapshot path is not UTF-8".to_owned()))?;
+    let conn = open_read_only(source).await?;
+    conn.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "VACUUM INTO ?1",
+        [destination.into()],
+    ))
+    .await?;
+    conn.close().await?;
+    Ok(())
+}
+
+/// Opens a database this app did not make, such as an earlier inkling's, without
+/// migrating or writing to it.
+pub async fn open_read_only(path: &Path) -> Result<DatabaseConnection, DbError> {
+    let connect_opts = SqliteConnectOptions::new()
+        .filename(path)
+        .read_only(true)
+        .busy_timeout(SQLITE_BUSY_TIMEOUT);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(connect_opts)
+        .await
+        .map_err(|err| DbErr::Custom(err.to_string()))?;
+    Ok(SqlxSqliteConnector::from_sqlx_sqlite_pool(pool))
+}
+
 /// Async `SeaORM`-backed handle to a single inkling SQLite library.
 #[derive(Debug, Clone)]
 pub struct LibraryDb {
     path: PathBuf,
     conn: DatabaseConnection,
     fts5_enabled: bool,
+    intake: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
 impl LibraryDb {
@@ -98,6 +134,7 @@ impl LibraryDb {
 
     async fn initialize(path: PathBuf, conn: DatabaseConnection) -> Result<Self, DbError> {
         Migrator::up(&conn, None).await?;
+        search_index::ensure(&conn).await?;
         conn.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "PRAGMA optimize;".to_owned(),
@@ -107,18 +144,24 @@ impl LibraryDb {
             path,
             conn,
             fts5_enabled: true,
+            intake: std::sync::Arc::default(),
         })
+    }
+
+    /// Held while something is looked for and then saved, so that it is saved once.
+    pub async fn intake(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        std::sync::Arc::clone(&self.intake).lock_owned().await
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    pub fn conn(&self) -> &DatabaseConnection {
+    pub const fn conn(&self) -> &DatabaseConnection {
         &self.conn
     }
 
-    pub fn fts5_enabled(&self) -> bool {
+    pub const fn fts5_enabled(&self) -> bool {
         self.fts5_enabled
     }
 

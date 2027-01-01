@@ -1,39 +1,42 @@
-# Settings sheet
+# Settings
 
-The `Settings` button or `Ctrl+,` opens a settings sheet over the current page (`?settings=<section>` in the URL): a rail of section buttons (General, Appearance, Storage & backups, Browser extension, Web access, AI tools, Auto-import, Updates) beside the open section's panel. Status: **driven** on Linux and Windows. Setting mutations are proven in the feature files that own them — Appearance readback in [grid-zoom](./grid-zoom.md), Web access in [web-access](./web-access.md), Auto-import in [screenshot-autoimport](./screenshot-autoimport.md); update and background-capture mutation prerequisites are in [updates](./updates.md) and [keep-running](./keep-running.md).
+Settings is one modal sheet with eight tabs: General, Appearance, Library, Extension, AI & MCP, Updates, Open Source, and About. Navigation rows are real tabs keyed `settings-tab-<SettingsTab>`; the active pane is `settings-pane-<SettingsTab>` inside `settings-content-scroll`.
 
-## Sub-features
+General toggles launch at login, keep in tray, auto-import screenshots, and reduced motion. Appearance chooses Dark, Light, Dark High Contrast, or Light High Contrast and Compact/Balanced/Spacious card density. Library shows location, kind counts, size, backup/import controls, and content breakdown; `settings-show-library-btn` appears when persistence exists and `settings-show-log-btn` appears only when the host supplies a log file. Extension shows the loopback browser receiver. AI & MCP controls the local endpoint and read/save permissions. Updates, BOM, and About have their own feature-shaped panels.
 
-- `settings-open` sidebar `Settings` or `Ctrl+,` opens the sheet on General.
-- `settings-sections` rail buttons switch the section panel (named `region "<Section>"` on Linux — Storage & backups opens `region "Storage & backups"`, and `Open source licenses` inside General opens `region "Open source licenses"` — the other rail labels match their regions); the selection is `aria-current="page"`.
-- `settings-library-place` General leads with **Your library**: the item count, and in the desktop app the library folder's path with **Show in folder** (`show-library-folder`). The browser preview says nothing is saved there. **Storage & backups** (`show-backups`) opens that section (id `library`), which holds Export and Restore.
-- `settings-welcome-replay` General > About inkling > `Show welcome` shows the welcome again (see [welcome](./welcome.md)).
-- `settings-rust-service` in a copy that carries the Rust library service, General > Try early offers **Rust background service**. Switching it on runs this library on `inkling-library`; switching it off returns to the usual service. The library itself stays the same.
-- `settings-diagnostics` General's **Diagnostics** section has one **Log** row: **Copy report** copies a diagnostics report (the app's structured log lines: version, commit, system, launches, errors — never what the user saved or searched) to the clipboard and confirms in the row, and **Show folder** opens the library's `logs` folder in the OS file manager.
-- `settings-close` `Close settings` or Escape closes the sheet.
+When the host supplies AI-app integration state, the AI & MCP tab lists eight known apps: Claude, Claude Code, ChatGPT and Codex, Antigravity, Grok Build, Cursor, VS Code, and LM Studio. Each row then has one Connect or Remove button keyed `setting-ai-<app key>`. Connect asks the backend to install Inkling's MCP configuration for that app. If automatic setup is impossible, the backend can return a manual command shown with `setting-ai-copy-command`. Removing a connected app first replaces its row with a confirmation and `setting-ai-keep` / `setting-ai-remove`; it does not remove on the first click. When the host supplies generic MCP config text, `setting-mcp-copy` copies it and shows a toast.
 
-## How to get to it (user POV)
+## User path
 
-- Choose **Settings** in the sidebar or press **Ctrl+,**. Pick a section on the left; close with **Close settings** or Escape.
+- Open Settings with `nav-settings`, Ctrl/Cmd+comma, `app.settings` menu action, or `qa_navigate settings` only as setup.
+- Toggles: `setting-launch-login`, `setting-keep-in-tray`, `setting-auto-screenshots`, `setting-reduced-motion`, `setting-automatic-updates`, `setting-mcp-enabled`, `setting-agent-read`, `setting-agent-save`.
+- Theme rows: `theme-option-Dark`, `theme-option-Light`, `theme-option-DarkHighContrast`, `theme-option-LightHighContrast`.
+- Card density rows: `card-size-Small`, `card-size-Medium`, `card-size-Large`.
+- Reader width is not in Settings; it is in the Reader floating bar.
 
-## Driving it through the app
+## Prove it live
 
-- **Open.** `$I command openSettings` → `$I state` shows route `/?settings=general`, `dialogs: ["Settings"]`, focus `button "General"`. `$I snap <name>` for evidence.
-- **Close.** `$I command back` → route `/`, no dialogs: the sheet is one history entry, and back runs under it (see Gotchas).
-- **Sections.** `$I command click control=settings-general` (or `settings-appearance`, `settings-library`, `settings-extension`, `settings-web`, `settings-ai`, `settings-auto-import`, `settings-updates`) → route `/?settings=<section>`. General's `Open source licenses` is `show-licenses` (route `?settings=licenses`), and its back button is `licenses-back`.
-- **Panel controls.** `state.controls` lists the open panel's buttons and segmented settings with their `value` and `options`: `select control=appearance-card-size value=large` sets Card size, as do `appearance-theme` (`system`/`light`/`dark`), `appearance-contrast` (`system`/`standard`/`high`), `appearance-window-controls-at-rest` and `auto-import` for theirs. `appearance-sidebar` (`cover`/`strip`) sets Space pictures. Browser extension also exposes `test-extension`, `disconnect-browsers`, `keep-running` (`off`/`on`). Updates exposes `update-channel` (`latest`/`nightly`), `automatic-updates` (`off`/`on`) and the conditional action controls `check-for-updates`, `download-update`, `cancel-download` and `install-update`.
-- **Import from another app** (Storage & backups > Other apps) is driven end to end — see [link-import](./link-import.md): `import-links` opens the native file picker, which is unreachable, so a program imports through the `importLinks`/`lastLinkImport`/`undoLinkImport` RPCs via `scripts/library-rpc.ts` with Web access on, and the undo confirm (`Remove <n> imported links?`) is driven through the Last import row's `undo-link-import`.
-- **Replay.** `click control=show-welcome` (About inkling's `Show welcome`) closes the sheet and lands on `/welcome`.
-- **Rust background service.** Stage the Rust programs with `bun tools/repo/companion.ts` before launch; the control appears only when `.artifacts/electron-resources/library-service/inkling-library` (`.exe` on Windows) exists. On General, `select control=rust-service value=on` writes `<library>/service.json` with `rust:true`, starts an `inkling-library` process whose command line names this run's library, and the app driver keeps answering. `select control=rust-service value=off` writes `rust:false` and the driver keeps answering after the switch back. Prove both with `$I snap <name>`; record the pid and that its command line named the run library, not the command line itself.
-- **Export a copy.** `click control=settings-library`, `click control=export-copy`, then `pick path=<scratch folder>`: it gains `inkling-export-<date>-<time>` with `library.sqlite3`, `assets` and `manifest.json`, and a toast reads `Library exported`. `answer confirm=false` cancels the picker and writes nothing.
-- **Diagnostics.** On the General panel, `click control=copy-report` copies the diagnostics report: read it in `state.desktop.clipboard` and expect structured log lines whose first line contains `inkling started` after its timestamp, with version, commit and system fields — the report is machine state, never library content, but still keep it out of committed evidence beyond a line or two. `click control=show-log-folder` opens `<library>/logs`: `state.desktop.opened` gains that path.
-- **Close.** `click control=close-settings`, or `$I command back`.
-- **Licenses.** On the licenses panel, `click control=license-search` focuses the search field for `type`; `click control=license-filter` opens the license menu, where `press key=ArrowDown` and `press key=Enter` tick a row and `clear-license-filter` then appears; a second click closes it. The notice rows have no control id.
+Use fixture `demo`.
 
-## Gotchas
+1. Open Settings through the sidebar and inspect all eight tab rows.
+2. Click each tab and inspect its pane key and unique content. Snapshot representative tabs rather than asserting every pixel.
+3. Toggle each General setting once, then toggle back if the recipe is not about persistence. The fixture is disposable, so persisted final state does not matter within one session.
+4. In Appearance, choose Light High Contrast and Spacious. Inspect immediate visible theme/card-size state; return or leave it as the recipe requires.
+5. In AI & MCP, toggle endpoint/read/save switches and inspect state. Click `setting-mcp-copy` if the generic config is present and inspect the copy toast. Do not inspect the user's clipboard. The free-form fixture normally has no host MCP-config state, so absence of `setting-mcp-copy` is not itself a product bug.
+6. If `setting-ai-apps` is populated in the session, click a connected app's Remove once and inspect the confirmation appears without removal; click `setting-ai-keep` and inspect the row returns. The free-form fixture normally has no host AI-app integration state; use the focused Runtime test for connect/remove request behavior because the interactive fixture does not modify real AI-app configs.
+7. In Extension, inspect the loopback address or the explicit no-port message. Connected state can offer `extension-disconnect-btn`.
+8. In Open Source, type in `bom-search-input` only after reviewing current focus behavior; the broad scenario proves the field accepts focus/state but not typed filtering. Inspect empty-match and truncation states when present.
+9. Audit and snapshot each tab changed.
 
-- The sheet is a modal dialog: while it is open the keyboard shortcut handler is suppressed. `useCommands.ts` special-cases `settings-sheet` so back/forward from the mouse side-buttons or menus can still close and reopen the sheet by history, but Base UI keeps keyboard `Alt+Left`/`Alt+Right` inside the sheet — `press key=ArrowLeft alt=true` with it open leaves it open, same section. Don't diagnose other dead keys as broken either.
-- `Open source licenses` is a card button inside the General panel, not a rail entry: opening it keeps `General` selected. The licenses panel carries a search field filtering the project list.
-- The section lives in the URL: opening pushes one history entry on General, switching sections replaces it, and closing goes back to the page — the sheet counts as a single history entry no matter how many sections you visit.
-- The Appearance panel's contents differ by platform: on Windows and Linux custom chrome (`chrome.controls === "custom-right"`) **Advanced** (`appearance-advanced`) holds `Window buttons` (`appearance-window-controls-at-rest`, `On hover`/`Always`), while macOS (system traffic lights) and the web preview have no Advanced section. The panel's segmented settings are Theme (`appearance-theme`, `System`/`Light`/`Dark`), Contrast (`appearance-contrast`, `System`/`Standard`/`High`), Space pictures (`appearance-sidebar`, `One`/`Four` — values `cover`/`strip`) and Card size (`appearance-card-size`, `Small`/`Medium`/`Large`).
-- Panel contents are mostly form controls and transfer actions. In an unpackaged development build the update controls are correctly disabled because updates need an installed release build with a configured feed, and the keep-running control is correctly disabled because it needs an installed non-portable build; do not report either disabled state as a product failure. Mutate a control only where its owning feature file gives a proven drive.
+## Automated coverage
+
+- `cargo test -p inkling-app --test connect_ai`: generic config copy toast, one button for each known AI app, and removal confirmation/keep/remove request flow.
+- `inkling-qa run`: `all_settings_tabs_themes_and_bom` covers tab traversal, themes, and BOM state; despite its name, it does not exercise BOM typing/filtering.
+- `inkling-qa run`: `real_bom_and_keyboard_quick_preview` covers BOM match and empty states through direct search-state injection.
+- `inkling-qa run`: `settings_persistence_roundtrip` toggles General, Appearance, AI & MCP, Updates, and Reader width preferences, reloads SQLite, and verifies persistence.
+- `inkling-qa run`: `responsive_viewports_and_themes_matrix` covers Settings across widths/themes.
+- Static scenes cover each settings tab, including `settings-ai-mcp`, `settings-extension`, `settings-bom`, and `settings-about`.
+
+## Left out
+
+The free-form harness does not boot the real loopback ConnectRPC/MCP server and must never write real AI-app configuration. AI Connect/Remove proof is the Runtime request flow plus backend integration tests, not mutation of the host machine. Browser pairing belongs to [capture-extension](./capture-extension.md). Actual updater/installer behavior belongs to [updates](./updates.md) and [installer](./installer.md).

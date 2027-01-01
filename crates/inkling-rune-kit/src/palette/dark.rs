@@ -13,7 +13,7 @@ pub(super) fn dark_tokens() -> InklingTokens {
         app: c("#0a0a09"),
         frame: c("#0d0c0b"),
         sunken: c("#100f0e"),
-        surface: c("#161412"),
+        surface: c("#151412"),
         raised: c("#1b1917"),
         hover: c("#221f1c"),
         border: c("#262221"),

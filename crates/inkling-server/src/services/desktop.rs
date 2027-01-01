@@ -1,7 +1,8 @@
 #![allow(refining_impl_trait, clippy::unused_async_trait_impl)]
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.DesktopService`.
 
-use crate::services::convert::{authorize_state, require_desktop};
+use crate::deeplink::{DeepLinkFailure, open_deep_link};
+use crate::services::convert::{authorize_state, db_err, require_desktop};
 use crate::state::AppState;
 use buffa::MessageField;
 use connectrpc::{
@@ -11,9 +12,8 @@ use futures_util::StreamExt;
 use inkling_agents_config::{
     AgentMcpTarget, AiApp, AiConnectionOutcome, connected_apps, set_app_connection,
 };
-use inkling_deeplink::{DeepLinkIntent, parse_deeplink};
 use inkling_proto::dev::getinkling::v1 as pb;
-use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
+use inkling_screenshots::capture::{Choice, Outcome, Region};
 use inkling_updater::{ReleaseInfo, UpdateChannel, UpdatePhase, UpdateState};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ pub struct DesktopServiceImpl {
 }
 
 impl DesktopServiceImpl {
-    pub fn new(state: AppState) -> Self {
+    pub const fn new(state: AppState) -> Self {
         Self { state }
     }
 
@@ -94,17 +94,26 @@ fn pb_update_snapshot(st: UpdateState) -> pb::UpdateSnapshot {
             UpdatePhase::Ready {
                 release,
                 staged_path,
+                install_error,
             } => (
                 pb::UpdateStatus::UPDATE_STATUS_READY,
                 Some(pb_release(release)),
                 0,
                 0,
                 Some(staged_path.to_string_lossy().into_owned()),
+                install_error,
+            ),
+            UpdatePhase::Installing { release } => (
+                pb::UpdateStatus::UPDATE_STATUS_INSTALLING,
+                Some(pb_release(release)),
+                0,
+                0,
+                None,
                 None,
             ),
-            UpdatePhase::Error { message } => (
+            UpdatePhase::Error { message, release } => (
                 pb::UpdateStatus::UPDATE_STATUS_ERROR,
-                None,
+                release.map(pb_release),
                 0,
                 0,
                 None,
@@ -114,7 +123,7 @@ fn pb_update_snapshot(st: UpdateState) -> pb::UpdateSnapshot {
     pb::UpdateSnapshot {
         current_version: st.current_version,
         channel: channel.into(),
-        automatic_checks: st.automatic_checks,
+        automatic_updates: st.automatic_updates,
         status: status.into(),
         release: release.map_or_else(MessageField::none, MessageField::some),
         downloaded_bytes,
@@ -139,7 +148,7 @@ fn parse_ai_app(raw: &str) -> Option<AiApp> {
     }
 }
 
-fn ai_app_name(app: AiApp) -> &'static str {
+const fn ai_app_name(app: AiApp) -> &'static str {
     match app {
         AiApp::Claude => "claude",
         AiApp::ClaudeCode => "claude-code",
@@ -179,6 +188,7 @@ impl pb::DesktopService for DesktopServiceImpl {
     ) -> ServiceResult<pb::CheckForUpdatesResponse> {
         self.require_desktop_ctx(&ctx, "CheckForUpdates")?;
         let snapshot = pb_update_snapshot(self.state.updater.check_now().await);
+        self.state.updater.start_automatic_download().await;
         Response::ok(pb::CheckForUpdatesResponse {
             state: MessageField::some(snapshot),
             ..Default::default()
@@ -213,6 +223,20 @@ impl pb::DesktopService for DesktopServiceImpl {
         })
     }
 
+    async fn install_update(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::InstallUpdateRequest>,
+    ) -> ServiceResult<pb::InstallUpdateResponse> {
+        self.require_desktop_ctx(&ctx, "InstallUpdate")?;
+        let req = request.to_owned_message();
+        let snapshot = pb_update_snapshot(self.state.updater.install(&req.version).await);
+        Response::ok(pb::InstallUpdateResponse {
+            state: MessageField::some(snapshot),
+            ..Default::default()
+        })
+    }
+
     async fn set_update_channel(
         &self,
         ctx: RequestContext,
@@ -239,7 +263,8 @@ impl pb::DesktopService for DesktopServiceImpl {
         self.require_desktop_ctx(&ctx, "SetAutomaticUpdates")?;
         let req = request.to_owned_message();
         let snapshot =
-            pb_update_snapshot(self.state.updater.set_automatic_checks(req.enabled).await);
+            pb_update_snapshot(self.state.updater.set_automatic_updates(req.enabled).await);
+        self.state.updater.start_automatic_download().await;
         Response::ok(pb::SetAutomaticUpdatesResponse {
             state: MessageField::some(snapshot),
             ..Default::default()
@@ -253,7 +278,9 @@ impl pb::DesktopService for DesktopServiceImpl {
     ) -> ServiceResult<ServiceStream<pb::WatchUpdateStateResponse>> {
         self.require_desktop_ctx(&ctx, "WatchUpdateState")?;
         let rx = self.state.updater.subscribe();
-        let stream = WatchStream::new(rx).map(|st| {
+        // Ends with the server: an open stream would otherwise hold up quitting.
+        let shutdown = self.state.shutdown.clone().cancelled_owned();
+        let stream = WatchStream::new(rx).take_until(shutdown).map(|st| {
             Ok(pb::WatchUpdateStateResponse {
                 state: MessageField::some(pb_update_snapshot(st)),
                 ..Default::default()
@@ -365,6 +392,124 @@ impl pb::DesktopService for DesktopServiceImpl {
         })
     }
 
+    async fn watch_pairing_requests(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::WatchPairingRequestsRequest>,
+    ) -> ServiceResult<ServiceStream<pb::WatchPairingRequestsResponse>> {
+        self.require_desktop_ctx(&ctx, "WatchPairingRequests")?;
+        // End with the server so an open pairing watch stream never blocks graceful shutdown.
+        let shutdown = self.state.shutdown.clone().cancelled_owned();
+        let stream = WatchStream::new(self.state.extension.watch_pending())
+            .take_until(shutdown)
+            .map(|pending_id| {
+                Ok(pb::WatchPairingRequestsResponse {
+                    pending_id,
+                    ..Default::default()
+                })
+            });
+        Response::ok(Box::pin(stream) as ServiceStream<pb::WatchPairingRequestsResponse>)
+    }
+
+    async fn answer_pairing_request(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::AnswerPairingRequestRequest>,
+    ) -> ServiceResult<pb::AnswerPairingRequestResponse> {
+        self.require_desktop_ctx(&ctx, "AnswerPairingRequest")?;
+        let req = request.to_owned_message();
+        let answered = self
+            .state
+            .extension
+            .answer(&req.id, req.allow)
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        Response::ok(pb::AnswerPairingRequestResponse {
+            answered,
+            ..Default::default()
+        })
+    }
+
+    async fn disconnect_browsers(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::DisconnectBrowsersRequest>,
+    ) -> ServiceResult<pb::DisconnectBrowsersResponse> {
+        self.require_desktop_ctx(&ctx, "DisconnectBrowsers")?;
+        self.state
+            .extension
+            .disconnect_all()
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        Response::ok(pb::DisconnectBrowsersResponse::default())
+    }
+
+    async fn capture_screen(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::CaptureScreenRequest>,
+    ) -> ServiceResult<pb::CaptureScreenResponse> {
+        self.require_desktop_ctx(&ctx, "CaptureScreen")?;
+        let (status, png) = match self.state.screen.capture().await {
+            Outcome::Captured(png) => {
+                (pb::ScreenCaptureStatus::SCREEN_CAPTURE_STATUS_CAPTURED, png)
+            }
+            Outcome::Canceled => (
+                pb::ScreenCaptureStatus::SCREEN_CAPTURE_STATUS_CANCELED,
+                Vec::new(),
+            ),
+            Outcome::NeedsPermission => (
+                pb::ScreenCaptureStatus::SCREEN_CAPTURE_STATUS_NEEDS_PERMISSION,
+                Vec::new(),
+            ),
+            Outcome::Unavailable => (
+                pb::ScreenCaptureStatus::SCREEN_CAPTURE_STATUS_UNAVAILABLE,
+                Vec::new(),
+            ),
+        };
+        Response::ok(pb::CaptureScreenResponse {
+            status: status.into(),
+            png,
+            ..Default::default()
+        })
+    }
+
+    async fn choose_screenshot(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::ChooseScreenshotRequest>,
+    ) -> ServiceResult<pb::ChooseScreenshotResponse> {
+        self.require_desktop_ctx(&ctx, "ChooseScreenshot")?;
+        let req = request.to_owned_message();
+        let choice = match (req.kind.as_known(), req.overlay) {
+            (Some(pb::ScreenshotChoiceKind::SCREENSHOT_CHOICE_KIND_CANCEL), _) => Choice::Cancel,
+            (Some(pb::ScreenshotChoiceKind::SCREENSHOT_CHOICE_KIND_SCREEN), overlay) => {
+                Choice::Screen { overlay }
+            }
+            (Some(pb::ScreenshotChoiceKind::SCREENSHOT_CHOICE_KIND_REGION), Some(overlay)) => {
+                Choice::Region {
+                    overlay,
+                    region: Region {
+                        x: req.x,
+                        y: req.y,
+                        width: req.width,
+                        height: req.height,
+                        view_width: req.view_width,
+                        view_height: req.view_height,
+                    },
+                }
+            }
+            _ => {
+                return Err(ConnectError::new(
+                    ErrorCode::InvalidArgument,
+                    "a choice needs a kind, and a region the overlay it was dragged on",
+                ));
+            }
+        };
+        Response::ok(pb::ChooseScreenshotResponse {
+            accepted: self.state.screen.choose(choice),
+            ..Default::default()
+        })
+    }
+
     async fn handle_deep_link(
         &self,
         ctx: RequestContext,
@@ -372,85 +517,18 @@ impl pb::DesktopService for DesktopServiceImpl {
     ) -> ServiceResult<pb::HandleDeepLinkResponse> {
         self.require_desktop_ctx(&ctx, "HandleDeepLink")?;
         let req = request.to_owned_message();
-        let intent = parse_deeplink(&req.url)
-            .map_err(|e| ConnectError::new(ErrorCode::InvalidArgument, e.to_string()))?;
-        match intent {
-            DeepLinkIntent::SaveUrl { url, title } => {
-                let saved = self
-                    .state
-                    .db
-                    .capture_url(CaptureUrlInput {
-                        source_url: url,
-                        capture_source: Some("deeplink".to_owned()),
-                        title,
-                    })
-                    .await
-                    .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-                self.state.emit_item_changed(&saved.detail.id);
-                Response::ok(pb::HandleDeepLinkResponse {
-                    action: "save-url".to_owned(),
-                    item_id: Some(saved.detail.id),
-                    ..Default::default()
-                })
-            }
-            DeepLinkIntent::SaveNote { title, body } => {
-                let saved = self
-                    .state
-                    .db
-                    .create_note(CreateNoteInput {
-                        title,
-                        body,
-                        metadata: None,
-                        sample: Some(false),
-                    })
-                    .await
-                    .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-                self.state.emit_item_changed(&saved.detail.id);
-                Response::ok(pb::HandleDeepLinkResponse {
-                    action: "save-note".to_owned(),
-                    item_id: Some(saved.detail.id),
-                    ..Default::default()
-                })
-            }
-            DeepLinkIntent::SaveQuote {
-                body,
-                attribution,
-                source_url,
-            } => {
-                let saved = self
-                    .state
-                    .db
-                    .create_quote(CreateQuoteInput {
-                        body,
-                        attribution,
-                        source_url,
-                        metadata: None,
-                        sample: Some(false),
-                    })
-                    .await
-                    .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-                self.state.emit_item_changed(&saved.detail.id);
-                Response::ok(pb::HandleDeepLinkResponse {
-                    action: "save-quote".to_owned(),
-                    item_id: Some(saved.detail.id),
-                    ..Default::default()
-                })
-            }
-            DeepLinkIntent::OpenItem { item_id } => Response::ok(pb::HandleDeepLinkResponse {
-                action: "open-item".to_owned(),
-                item_id: Some(item_id),
-                ..Default::default()
-            }),
-            DeepLinkIntent::OpenSpace { space_id } => Response::ok(pb::HandleDeepLinkResponse {
-                action: "open-space".to_owned(),
-                item_id: Some(space_id),
-                ..Default::default()
-            }),
-            DeepLinkIntent::FocusSearch { query } => Response::ok(pb::HandleDeepLinkResponse {
-                action: "focus-search".to_owned(),
-                item_id: query,
-                ..Default::default()
-            }),
-        }
+        let opened = open_deep_link(&self.state, &req.url)
+            .await
+            .map_err(|e| match e {
+                DeepLinkFailure::Link(e) => {
+                    ConnectError::new(ErrorCode::InvalidArgument, e.to_string())
+                }
+                DeepLinkFailure::Save(e) => db_err(e),
+            })?;
+        Response::ok(pb::HandleDeepLinkResponse {
+            action: opened.action.to_owned(),
+            item_id: opened.target,
+            ..Default::default()
+        })
     }
 }

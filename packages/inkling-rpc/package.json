@@ -1,18 +1,18 @@
 {
   "name": "inkling-rpc",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./gen/*": "./src/gen/*"
   },
+  "scripts": {
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
+  },
   "dependencies": {
     "@bufbuild/protobuf": "^2.2.5",
     "@connectrpc/connect": "^2.0.2",
     "@connectrpc/connect-web": "^2.0.2"
-  },
-  "scripts": {
-    "typecheck": "tsrs --noEmit -p tsconfig.json"
   }
 }

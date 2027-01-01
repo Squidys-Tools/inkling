@@ -1,28 +1,29 @@
-# Rename an item's title
+# Rename an item
 
-The item view's title is a `button "<title>"`; choosing it opens an inline `textfield "Title"` focused on the current value, and Enter writes `items.title` (`item/TitleField.tsx`). Status: **driven** on Linux and Windows. Not driven: Escape cancel, clearing to empty (a silent no-op revert), the 500-char limit and paste flattening.
+`detail-title-input` edits an item title in Detail Edit mode. Clearing the title is a real persisted state, not a failed edit: empty titles usually fall back to the generic visible label `Untitled item`, while a link with no title can instead be known by its source label when it has both a source URL and that label. Saving trims leading and trailing whitespace in current source and writes only the title field when that is the only field changed.
 
-## Sub-features
+For notes saved through Quick Capture without a title, Inkling derives a title from the first non-empty body line, strips leading Markdown heading marks, and caps it at 80 characters. Renaming or clearing a note after capture is a user edit; editing a note body does not continually rewrite a user title.
 
-- `title-edit` the title button opens the inline field with the value focused.
-- `title-save` Enter commits the edit to `items.title` and the card retitles.
+## User path
 
-## How to get to it (user POV)
+- Open an item, enter Edit mode if needed, click `detail-title-input`, edit the title, then click `detail-save-btn` or press Ctrl/Cmd+S.
+- Back autosaves a dirty title just like other detail edits.
 
-- Open an item card, choose the title, edit it, press Enter.
+## Prove it live
 
-## Driving it through the app
+1. Open a disposable demo item and click `detail-reader-toggle` if it starts in Read mode.
+2. Replace the title with `QA renamed title`. Inspect `Unsaved` and save with Ctrl/Cmd+S.
+3. Return to the grid and inspect the card title changed.
+4. Reopen the item, clear the title, save, return, and inspect the card uses its untitled fallback rather than keeping the old title.
+5. For note-title derivation, capture a note whose first body line is a Markdown heading and inspect the saved card title.
 
-Preconditions: a non-Quote item with a title (a note with no title shows `Untitled note`; Quote items have no title control — their `title` is the quote text).
+## Automated coverage
 
-- **Open.** `$I command navigate to=/item/<id>`, then `$I command click control=rename` → read `state` until focus is the `Title` field, holding the current value. A title ending in a file extension opens with only the stem selected.
-- **Save.** `$I command press key=a mod=true` selects the value, `$I command type 'text=<new title>'` replaces it, `$I command press key=Enter`. `$I db "SELECT title FROM items WHERE id='<id>'"` → the new title (poll it — the write lands after the field's short exit animation, so an instant read can still show the old title; under reduced motion there is no animation and the write is synchronous).
-- **Proof.** The row's `title` plus the retitled card; `$I snap <name>`. Driven on the Linux box on 2026-12-05 (item `12`).
+- `cargo test -p inkling-app --test item_edits`: clearing a title persists as cleared and partial saves do not overwrite background-extracted fields.
+- `cargo test -p inkling-app --test saved_cards`: saved card titles and descriptions after SQLite reload.
+- `inkling-qa run`: `detail_reader_editor_and_persistence` covers title/body editing and reload.
+- `inkling-qa run`: `capture_validation_and_sqlite_persistence` covers captured note persistence; use focused source coverage when changing first-line title derivation.
 
-## Gotchas
+## Left out
 
-- The control id stays `rename` whatever the title; its `label` in `state.controls` is the current title.
-- Blur commits the edit (`onBlur` saves like Enter): take no focus-moving action between `type` and `press key=Enter`, or the edit saves on the blur instead.
-- `TitleField` is single-line: pasted text flattens newlines and clips to the room left under the 500-char cap, and `beforeinput` refuses inserts that would not fit. Assert on `db`, not on the value you sent.
-- A user's title is theirs: enrichment can still replace a non-empty title while it equals the placeholder the pending capture wrote (the auto-derived domain title), but it never rewrites a title the user renamed — a manual rename survives later enrichment jobs.
-- Escape inside the field cancels the edit and stays — the key is stopped before the page sees it. A rename bumps `updated_at`, enqueues `generate_embedding` and reindexes FTS, so search reaches the new title. The shown card is retitled in place — `placeCards` keeps an already-loaded card in its slot and the `updated_at DESC` order only applies on a fresh scope load — so assert the row and the card name, not the grid position.
+Card title fallback is display logic, not proof that the stored title exists. Use SQLite/backend tests when changing storage semantics.

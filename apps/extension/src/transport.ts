@@ -1,8 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import {
-  createExtensionCaptureClient,
-  ExtensionFailureReason,
-} from "inkling-rpc";
+import { createExtensionCaptureClient, ExtensionFailureReason } from "inkling-rpc";
 import { isPairingToken, receiverUrl, validateServerEndpointUrl } from "./connection.ts";
 
 export type ExtensionCapturePayload =

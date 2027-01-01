@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://getinkling.dev">
-    <img src="packaging/icons/icon.png" width="96" height="96" alt="inkling">
+    <img src="assets/icons/icon.png" width="96" height="96" alt="inkling">
   </a>
 </p>
 
@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://getinkling.dev">
-    <img src="docs/assets/screenshots/library.png" width="100%" alt="An inkling library: a grid of saved images, notes, quotes, posts and PDFs">
+    <img src="assets/screenshots/library.webp" width="100%" alt="An inkling library: a grid of saved images, notes, quotes, posts and PDFs">
   </a>
 </p>
 
@@ -32,9 +32,9 @@ inkling is a private visual library for your desktop. Save articles, images, scr
 
 **Everything looks like what it is.** Your library is a grid of thumbnails, not a list of details. Articles open in a clean reader, PDFs have page navigation, YouTube and Vimeo links play in place, and quotes keep where they came from. inkling also saves posts from X, local video files and plain files.
 
-![Opening a saved video — the detail view with preview and source](docs/assets/screenshots/detail.png)
+![Opening a saved item — the detail view with preview and inspector](assets/screenshots/detail.webp)
 
-**Spaces gather related things.** A Smart Space is a saved search that updates as you save. Make one for `essay` and every new item that matches shows up in it. A regular Space holds the things you pick by hand.
+**Piles and Trails gather related things.** A Trail is a saved search that updates as you save. Make one for `essay` and every new item that matches shows up in it. A Pile holds the things you pick by hand.
 
 **It's private.** Your library is a SQLite file and a folder of your files on your own disk, and you can export both together. There are no accounts, social features or analytics. inkling goes online only to fetch URLs you save, play videos and X posts you open, and, on Windows and Linux, check GitHub for an update at launch or when you ask (that check sends the app version, never library data). Everything else, search included, works offline.
 
@@ -43,15 +43,15 @@ inkling is a private visual library for your desktop. Save articles, images, scr
 A small ink blot lives in the sidebar and pops into the search bar when you search. It drifts when idle, perks up when there's background work, and looks sad when a save fails. It's also the app icon.
 
 <p>
-  <img src="docs/assets/mascots/inkling-splash-idle.svg" alt="inkling mascot idling" width="120">
-  <img src="docs/assets/mascots/inkling-splash-wink.svg" alt="inkling mascot winking" width="120">
-  <img src="docs/assets/mascots/inkling-splash-wide.svg" alt="inkling mascot surprised" width="120">
-  <img src="docs/assets/mascots/inkling-splash-notify.svg" alt="inkling mascot with a notification dot" width="120">
+  <img src="assets/mascots/inkling-splash-idle.svg" alt="inkling mascot idling" width="120">
+  <img src="assets/mascots/inkling-splash-wink.svg" alt="inkling mascot winking" width="120">
+  <img src="assets/mascots/inkling-splash-wide.svg" alt="inkling mascot surprised" width="120">
+  <img src="assets/mascots/inkling-splash-notify.svg" alt="inkling mascot with a notification dot" width="120">
 </p>
 
 ## Status
 
-Early development, but the core works: capture, search by words and meaning (including text inside images), the reader, video cards and Smart Spaces. Expect rough edges, and please file issues for the ones that bug you.
+Early development, but the core works: capture, search by words and meaning (including text inside images), the reader, video cards and Trails. Expect rough edges, and please file issues for the ones that bug you.
 
 Next up: on-device summaries and concept extraction, an accessibility audit, and a signed macOS build that updates itself (the Apple silicon build does not yet). [Open issues](https://github.com/getinkling/inkling/issues) track planned work and known bugs.
 

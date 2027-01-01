@@ -1,7 +1,8 @@
 use super::vectors::*;
 use super::*;
-use inkling_protocol::SimilarityBy;
+use crate::repo::items::NewImportedLink;
 use inkling_protocol::rpc::CreateNoteInput;
+use inkling_protocol::{ImportedFrom, SimilarityBy};
 
 #[test]
 fn fts_query_sanitizes_operators_and_quotes() {
@@ -42,7 +43,7 @@ async fn fts_color_and_vector_similarity_search_work() {
         .await
         .expect("color");
     let color_hits = db
-        .search_text("blue", 10, false)
+        .cards_showing_colors(&["blue"], 10)
         .await
         .expect("color search");
     assert_eq!(color_hits.len(), 1);
@@ -62,30 +63,9 @@ async fn fts_color_and_vector_similarity_search_work() {
     assert_eq!(sim[0].id, n2.detail.id);
 }
 
-#[tokio::test]
-async fn instant_limit_is_48_and_grey_alias_matches_gray_items() {
+#[test]
+fn instant_search_holds_one_screenful() {
     assert_eq!(INSTANT_SEARCH_LIMIT, 48);
-
-    let db = LibraryDb::open_in_memory().await.expect("open");
-    let item = db
-        .create_note(CreateNoteInput {
-            title: Some("Concrete study".to_owned()),
-            body: "Brutalist architecture".to_owned(),
-            metadata: None,
-            sample: None,
-        })
-        .await
-        .expect("create");
-    db.upsert_item_color(&item.detail.id, "gray", 0.85)
-        .await
-        .expect("color");
-
-    let hits = db
-        .search_text("grey", 10, false)
-        .await
-        .expect("grey search");
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].id, item.detail.id);
 }
 
 #[test]
@@ -278,4 +258,63 @@ fn zero_alloc_blob_cosine_matches_decoded_cosine_and_rejects_bad_blobs() {
         cosine_similarity_with_blob(&query, norm, &zero_blob, 3),
         Some(0.0)
     );
+}
+
+#[tokio::test]
+async fn an_imported_link_is_found_by_its_tags_folder_and_note() {
+    let db = LibraryDb::open_in_memory().await.expect("open");
+    // A library from before the index held these words.
+    db.conn()
+        .execute_unprepared(
+            "DROP TRIGGER items_au; DROP TRIGGER items_ad; DROP TRIGGER items_ai;
+             DROP TABLE items_fts;
+             CREATE VIRTUAL TABLE items_fts USING fts5(
+                 title, description, body, note, ocr_text, source_label);",
+        )
+        .await
+        .expect("old index");
+    let link = NewImportedLink {
+        id: "imported-1".to_owned(),
+        url: "https://example.com/stew".to_owned(),
+        title: Some("Stew".to_owned()),
+        saved_at: 1,
+        imported: ImportedFrom {
+            from: "Pocket".to_owned(),
+            tags: vec!["midwinter".to_owned()],
+            folder: vec!["Suppers".to_owned()],
+            note: Some("Ask Gran about dumplings".to_owned()),
+            ..ImportedFrom::default()
+        },
+    };
+    let mut saved = db.saved_pages().await.expect("saved");
+    assert!(db.import_url(link, &mut saved).await.expect("import"));
+    crate::search_index::ensure(db.conn())
+        .await
+        .expect("rebuild");
+
+    let found = async |words: &str| {
+        db.search_text(words, 10, true)
+            .await
+            .expect("search")
+            .into_iter()
+            .map(|card| card.id)
+            .collect::<Vec<_>>()
+    };
+    for words in ["midwinter", "suppers", "dumplings", "stew midwin"] {
+        assert_eq!(found(words).await, ["imported-1"], "{words}");
+    }
+    assert_eq!(found("Pocket").await, [] as [String; 0]);
+
+    // The index follows its item as it changes and goes.
+    db.conn()
+        .execute_unprepared("UPDATE items SET title = 'Broth' WHERE id = 'imported-1';")
+        .await
+        .expect("rename");
+    assert_eq!(found("stew").await, [] as [String; 0]);
+    assert_eq!(found("broth dumplings").await, ["imported-1"]);
+    db.conn()
+        .execute_unprepared("DELETE FROM items WHERE id = 'imported-1';")
+        .await
+        .expect("delete");
+    assert_eq!(found("broth").await, [] as [String; 0]);
 }

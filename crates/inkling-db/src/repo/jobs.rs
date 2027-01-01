@@ -302,6 +302,19 @@ impl LibraryDb {
         Ok(out)
     }
 
+    /// Jobs waiting or running while one is running, and none otherwise: a job can wait
+    /// for days for its model to download, and nothing is being worked on meanwhile.
+    pub async fn busy_jobs(&self) -> Result<u64, DbError> {
+        let running = job::Entity::find()
+            .filter(job::Column::Status.eq("processing"))
+            .count(self.conn())
+            .await?;
+        if running == 0 {
+            return Ok(0);
+        }
+        self.active_jobs().await
+    }
+
     /// Counts jobs currently `pending` or `processing`.
     pub async fn active_jobs(&self) -> Result<u64, DbError> {
         Ok(job::Entity::find()

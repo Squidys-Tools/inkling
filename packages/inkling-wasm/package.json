@@ -1,6 +1,6 @@
 {
   "name": "inkling-wasm",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,7 +9,8 @@
     "./mascot": "./src/mascot.ts",
     "./goo": "./src/goo.ts",
     "./layout": "./src/layout.ts",
-    "./search": "./src/search.ts"
+    "./search": "./src/search.ts",
+    "./demo": "./src/demo.ts"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit -p tsconfig.json"

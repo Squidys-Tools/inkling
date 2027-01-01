@@ -55,7 +55,7 @@ export const legalDocuments: {
     title: "Acceptable",
     accent: "use.",
     summary:
-      "What is not allowed on Inkling Cloud or shared Space links, and how abuse reports are handled.",
+      "What is not allowed on Inkling Cloud or shared Pile and Trail links, and how abuse reports are handled.",
     source: acceptableUse,
   },
   {
@@ -95,8 +95,7 @@ export const legalDocuments: {
     // A soft hyphen, so the long word can break on a phone.
     title: "Sub­processors",
     accent: "notice.",
-    summary:
-      "Who helps run inkling, what each of them receives, and where your library is stored.",
+    summary: "Who helps run inkling, what each of them receives, and where your library is stored.",
     source: subprocessors,
   },
   {

@@ -1,40 +1,40 @@
 # Search
 
-Search narrows the library to items matching a query, shows an empty state with Clear search when nothing matches, and can save the query as a Smart Space. Status: **driven** on Linux and Windows. The `/` shortcut focuses the same field: `$I command press key=/`.
+The search pill scopes to Everything, the open Pile or Trail, or Trash. Typing first filters the cards already in memory by title, description, source, OCR, body, article, margin note, and imported metadata. The backend answer can then reorder and add matches found by FTS and meaning; those answers are one page long, so imported metadata is still matched locally. Clear search restores the grid. Kind chips narrow the current scope. There is no separate Post chip; posts match Articles. Empty states offer a way back.
 
-## Sub-features
+Full backend search is quiet intelligence: no AI label or score appears. When the embedding model is ready, word and meaning results are fused. A color word ranks items whose measured dominant colors fit and, when the query is only color words, can bring in pictures that show those colors. Photo-subject searches can append images whose picture embeddings match what was asked for after word/semantic matches. Instant keystroke search does not run embeddings or color scans.
 
-- `search-focus` Ctrl+K focuses the search field.
-- `search-match` shows only matching cards — whole-token FTS with the last word also matched as a prefix (`hund` matches `hundred`), a small edit-distance tolerance (`hundread` matches `hundred`), and semantic matches appended after the text matches when embeddings exist. Each keystroke of two letters or more already runs a screenful-sized text-only search (`instantSearchLimit` 48, no embedding, capped at a screenful by product rule) whose matches land as soon as they arrive; the full search with its semantic pass runs after a 220 ms pause in typing, or at once on Enter.
-- `search-empty` shows no cards, the headline `No matches for “<query>”` (the empty library says `Nothing surfaced yet.` instead) and a `Clear search` button for a nonsense query.
-- `search-clear` restores the card set.
-- `search-save` Save as Space creates a Smart Space holding the query.
-- `search-color` a query naming colors also ranks and surfaces images by their measured pixels (`item_colors`), even with no shared words — instant in preview; in the full app it needs the `image_palette` backfill to have run, so a freshly launched seeded library may not match yet.
+A nonempty ordinary search outside Trash offers Save as Trail with `save-as-trail-btn`; Trash searches do not. A leading `>` is command mode instead.
 
-## How to get to it (user POV)
+## User path
 
-- Click the search pill, or press Ctrl+K. The pill shows the current view's name at rest (`Everything`); its accessible name is `Search your library`. While the field is focused it shows an `esc to close` hint.
-- A leading `>` switches the same field to commands and destinations instead of library search; see [command-mode](./command-mode.md).
+- Click the search pill or press Ctrl/Cmd+K, type in `search-input`, clear with `search-clear-btn` or Escape.
+- Kind chips are `filter-chip-<KindFilter>` with labels `Filter by <kind>`.
+- A result row offers `save-as-trail-btn`; command mode is a leading `>` and belongs to [command-mode](./command-mode.md).
 
-## Driving it through the app
+## Prove it live
 
-Preconditions: seeded library, on `/`.
+Use fixture `demo`.
 
-- **Focus.** `$I command search` (Ctrl+K); `state.focus` is `{textbox, Search your library}`. The query outlives a blur and a page change, and `type` appends to it: start from an empty field (`press key=Escape` while it is focused clears it).
-- **Match.** `$I command type text=hundred`. Text matches can land on the keystroke itself (the instant leg above); the full search debounces about 220 ms after the last keystroke, and Enter runs it at once. Read `state` until `cards` settles (the query-side embedding waits at most ~5 s; text answers even when no embedding exists). `state.cards` must include `preview-article`, `The Hundred-Year Language`; assert the exact one-card array only before any item in the run has embeddings. In a combined maintenance run the earlier capture/edit passes create embeddings, so semantic ranking may add other cards. `$I snap s1`.
-- **Color.** Clear the field (`press key=Escape`, then `command search`, then read `state` until focus is `{textbox, Search your library}`: the two travel separate pipes) and type `blue`; `state.cards` lists seeded images whose text never says "blue", ranked by `item_colors` coverage. The palette comes from the `image_palette` job, backfilled for seed images after launch (pure pixel work, no model): wait on `$I db "SELECT COUNT(*) n FROM jobs WHERE kind='image_palette' AND status IN ('pending','processing')"` → 0, not a fixed delay. `$I snap <name>`.
-- **Empty.** Clear and refocus again (`press key=Escape`, `command search`, read `state` until focus is the field), then `type text=zzzzqqqq`; `state.cards` is empty and `$I snap s2` shows `Clear search`.
-- **Clear.** `$I command press key=Escape` clears the query and blurs the field; `state.cards` returns to the rendered window of the virtualized grid (do not assert a number). So does the filter row's `Clear search` chip: `click control=clear-search` (the empty state's own `Clear search` button is `empty-state-action`; it also puts focus back in the search field).
-- **Save as Space.** `$I command search`, read `state` until focus is the field, `type text=hundred`, then `$I command press key=Tab` to blur the field: `Save as Space` appears only once the field is unfocused. `$I command click control=save-as-space`; the inline form focuses an empty `Space name`: read `state` until focus is `{textbox, Space name}`, then `$I command type 'text=Hundred Smart'`, `$I command press key=Enter`.
-- **Proof.** `$I db "SELECT name,kind,query FROM spaces WHERE name='Hundred Smart'"` → kind `smart`, query `{"text":"hundred"}`; the Space shows the one article. Search alone stores nothing: `db "SELECT COUNT(*) n FROM items"` is unchanged around the query steps. Driven through the app on the Linux box on 2026-12-05.
+1. Focus search with Ctrl/Cmd+K and type `Bringhurst`. Inspect one visible card.
+2. Replace it with `zzzz-no-match-999`. Inspect zero visible cards, the empty state, and `save-as-trail-btn` outside Trash.
+3. Click `empty-clear-search`; inspect the full count restored.
+4. Click `filter-chip-Quote`; inspect only quote-kind cards. Click `filter-chip-All` to restore; clicking the active kind chip again does not clear it in current source.
+5. Snapshot and audit both populated and empty states.
+6. Repeat inside a regular Pile or Trash when changing scope logic.
 
-## Gotchas
+For imported metadata, search a tag or words from an imported note after running the bookmark-import coverage. Do not use the interactive fixture to claim semantic, color, or photo ranking: its SQLite sink does not answer ranked backend queries.
 
-- Tab blurs the field; Escape blurs it too but clears the query first.
-- Once the field blurs with a non-matching query, two controls named `Clear search` exist — the empty-state action and the filter row's chip — so `ref button 'Clear search'` reports 2 matches; resolve one from `tree` or re-focus the field first. `Save as Space` opens the same inline draft form the sidebar's `Add a Space` uses, not a dialog, set to Smart with the query in its `space-draft-search` field. Switching `space-kind` to `regular` hides the field and the hint says the search will not be saved; switching back restores it. Read `kind`/`query` from `db` to prove a Smart Space resulted.
-- The first text matches can appear on each keystroke, but the ranked full answer updates after a ~220 ms pause; give it ~3 s. Enter submits at once, skipping the pause. Enter does not pin the search by itself: the filter row (`clear-search`, `save-as-space`, `<n> results`) appears once the query is active and the field is not focused — `pinned` is `searching && !focused` — so blur with Tab to reveal it. Clicking any sidebar row — Everything, Trash, or a Space — runs `search.clear()` on the row's click, so a query never survives a scope switch by click: a Space click shows the Space, not library-wide results. The filter row's `<n> results` only appears on the Everything scope while a query is active, and not when nothing matched. A failed search renders `role="alert"` `Search didn’t finish.` (curly `’`) with a `Try again` button (`click control=retry-search`); the raw reason goes to the renderer console only. When embeddings exist the semantic pass resolves behind the FTS results, adds its matches after them without moving any, and is capped at ~5 s for the query vector — a longer model load just skips semantic for that query.
-- Full-app search is whole-token text (FTS) with the last word of two or more letters also a prefix (`hund` matches `hundred`; `hund year` does not, since only the last word is a prefix), plus a bounded typo tolerance (`hundread` matches `hundred`) plus optional semantic matches: a semantic match may add unrelated cards once embeddings exist. Search never downloads the model (`embedQuery` may not use the network): without it the semantic pass quietly contributes nothing (`embedQuery` fails fast on missing model assets) and text ranking alone answers. In the web preview the matcher is plain substring (`matchesSearch`), so `ndred` matches there and not in the full app — never port a full-app no-match assertion to a preview drive.
-- A query of only color words (the 12 families, aliases like `navy`/`crimson`, shade prefixes like `light`/`deep`) surfaces unarchived images whose `item_colors` coverage is ≥5%, cards sharing no words with the query. In a mixed query the color words (and fillers like `and`/`the`) drop out of the FTS text and rerank by the asked-for families instead, so `red car` text-searches `car` and orders red first; the full query is still what gets embedded.
-- Typing in the field while a Space or the Trash is selected navigates to Everything — search is always library-wide, there is no in-space filter. Escape in the focused field clears the query and blurs. Saving a Smart Space with Save as Space clears the search and lands you in the new Space.
-- Smart Space evaluation does not apply the color path: a `blue` Smart Space stores `{"text":"blue"}` but lists only text/semantic matches, so pixel-matched images silently drop out of it.
-- Focusing the field swaps the resting pill's view-name label for the mascot's eyes (an aria-hidden canvas: present in focused-field screenshots, never in `tree`/`ref`).
+## Automated coverage
+
+- `inkling-qa run`: `demo_navigation_search_and_filters` covers matching, zero-result recovery, and kind chips.
+- `inkling-qa run`: `margin_note_search_and_file_filter` covers margin-note search, clearing focus, and file-filter recovery.
+- `cargo test -p inkling-qa --test link_import`: imported folder/tag/note metadata participates in search after restart.
+- `cargo test -p inkling-app host::tests::searches_and_trails_find_a_note_by_meaning`: semantic search, Similar, and smart Trail matching through a controlled embedder.
+- `cargo test -p inkling-search`: hybrid lexical/semantic fusion, color ranking and color-only inclusion, photo-subject appending, instant-search limits, and FTS hardening.
+- `cargo test -p inkling-app --test trails`: saving a search as a Trail.
+- `inkling-qa run`: `smart_trail_live_query_edit_and_reload` covers search-backed Trails.
+
+## Left out
+
+The interactive fixture does not run the embedding job worker, so semantic ranking quality, photo subject quality, color extraction quality, and model download/inference are not proven live. FTS/tokenization edge cases belong in `inkling-search` tests.

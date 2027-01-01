@@ -1,3 +1,5 @@
+use crate::colors::{self, ColorQuery};
+use crate::photos;
 use crate::query::{INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, parse_query, truncate_query_bytes};
 use inkling_ai::{Embedder, rrf_fuse};
 use inkling_db::{DbError, LibraryDb};
@@ -34,11 +36,56 @@ impl Default for SearchOptions {
 /// Runs Inkling's unified search pipeline:
 /// - `instant: true` -> fast FTS5 BM25 only, capped at `INSTANT_SEARCH_LIMIT` (48), zero embeddings.
 /// - Color keyword -> dominant color family lookup + FTS5 fusion.
-/// - Full semantic -> FTS5 BM25 + dense vector similarity merged via Reciprocal Rank Fusion (RRF).
+/// - Full semantic -> FTS5 BM25 + dense vector similarity merged via Reciprocal Rank Fusion (RRF),
+///   then photos that show what was asked for, after the matches by their words.
 ///
 /// # Errors
 /// Returns [`SearchError`] on database or embedder failure.
 pub async fn search_library(
+    db: &LibraryDb,
+    embedder: Option<&Arc<dyn Embedder>>,
+    raw_query: &str,
+    opts: &SearchOptions,
+) -> Result<Vec<LibraryCard>, SearchError> {
+    if opts.instant {
+        return search_words(db, embedder, raw_query, opts).await;
+    }
+    let asked = ColorQuery::read(raw_query);
+    let cap = opts.limit.clamp(1, 200);
+    let found = search_words(db, embedder, asked.words(raw_query), opts).await?;
+    let found = with_photos(db, embedder, raw_query, opts, found).await?;
+    Ok(colors::rank(db, found, &asked, cap).await?)
+}
+
+/// `found`, then photos that show what was asked for.
+async fn with_photos(
+    db: &LibraryDb,
+    embedder: Option<&Arc<dyn Embedder>>,
+    raw_query: &str,
+    opts: &SearchOptions,
+    mut found: Vec<LibraryCard>,
+) -> Result<Vec<LibraryCard>, SearchError> {
+    let Some(model) = embedder.filter(|_| opts.semantic) else {
+        return Ok(found);
+    };
+    let cap = usize::try_from(opts.limit.clamp(1, 200)).unwrap_or(200);
+    if found.len() >= cap || parse_query(raw_query).normalized.is_empty() {
+        return Ok(found);
+    }
+    let shown: HashSet<&str> = found.iter().map(|card| card.id.as_str()).collect();
+    let query = truncate_query_bytes(raw_query.trim(), MAX_FTS_QUERY_BYTES);
+    let photos: Vec<String> = photos::showing(db, model, query)
+        .await?
+        .into_iter()
+        .filter(|id| !shown.contains(id.as_str()))
+        .take(cap - found.len())
+        .collect();
+    found.extend(db.cards_in_order(&photos).await?);
+    Ok(found)
+}
+
+/// [`search_library`] by what items say, without looking at photos.
+pub(crate) async fn search_words(
     db: &LibraryDb,
     embedder: Option<&Arc<dyn Embedder>>,
     raw_query: &str,
@@ -52,7 +99,7 @@ pub async fn search_library(
     {
         return Ok(Vec::new());
     }
-    let parsed = parse_query(raw_query, opts.instant);
+    let parsed = parse_query(raw_query);
     if parsed.normalized.is_empty() {
         return Ok(Vec::new());
     }
@@ -67,13 +114,6 @@ pub async fn search_library(
         return Ok(dedupe_cards(
             db.search_text(&parsed.normalized, cap, true).await?,
         ));
-    }
-
-    if let Some(color) = parsed.color_family {
-        let by_color = db.search_by_color(color, cap).await?;
-        if !by_color.is_empty() {
-            return Ok(dedupe_cards(by_color));
-        }
     }
 
     let lexical = dedupe_cards(db.search_text(&parsed.normalized, cap, false).await?);

@@ -1,5 +1,6 @@
 //! HTML metadata, OpenGraph/JSON-LD, and readable article body extraction.
 
+use crate::book::{PageBook, book_on_page};
 use crate::providers::classify_url;
 use crate::sanitize::{has_forbidden_uri_scheme, sanitize_article_html};
 use inkling_protocol::ItemKind;
@@ -14,11 +15,6 @@ pub const MAX_HTML_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_TITLE_BYTES: usize = 512;
 /// Maximum byte length retained for extracted document descriptions/excerpts.
 pub const MAX_DESCRIPTION_BYTES: usize = 2048;
-
-const TRACKING_PARAMS: &[&str] = &[
-    "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid",
-    "yclid", "_hsenc", "_hsmi",
-];
 
 static META_SELECTOR: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("meta").expect("valid meta selector"));
@@ -65,23 +61,83 @@ pub fn truncate_utf8(input: &str, max_bytes: usize) -> String {
 }
 
 /// Returns `true` when `key` is a known analytics or ad-click tracking query parameter.
+#[inline]
 #[must_use]
 fn is_tracking_param(key: &str) -> bool {
-    key.as_bytes()
-        .get(..4)
-        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"utm_"))
-        || TRACKING_PARAMS
-            .iter()
-            .any(|param| key.eq_ignore_ascii_case(param))
-}
-
-#[must_use]
-fn has_tracking_params(url: &Url) -> bool {
-    url.query().is_some() && url.query_pairs().any(|(k, _)| is_tracking_param(&k))
+    let len = key.len();
+    if len < 4 {
+        return false;
+    }
+    if key.as_bytes()[..4].eq_ignore_ascii_case(b"utm_") {
+        return true;
+    }
+    match len {
+        5 => {
+            key.eq_ignore_ascii_case("gclid")
+                || key.eq_ignore_ascii_case("dclid")
+                || key.eq_ignore_ascii_case("yclid")
+                || key.eq_ignore_ascii_case("_hsmi")
+        }
+        6 => {
+            key.eq_ignore_ascii_case("fbclid")
+                || key.eq_ignore_ascii_case("gbraid")
+                || key.eq_ignore_ascii_case("wbraid")
+                || key.eq_ignore_ascii_case("mc_cid")
+                || key.eq_ignore_ascii_case("mc_eid")
+                || key.eq_ignore_ascii_case("igshid")
+                || key.eq_ignore_ascii_case("_hsenc")
+        }
+        7 => key.eq_ignore_ascii_case("msclkid"),
+        _ => false,
+    }
 }
 
 fn strip_tracking_params_in_place(url: &mut Url) {
-    if !has_tracking_params(url) {
+    let Some(raw_query) = url.query() else {
+        return;
+    };
+    if raw_query.is_empty() {
+        return;
+    }
+    let mut found_tracking = false;
+    let mut needs_decode = false;
+    for pair in raw_query.split('&') {
+        let key = pair.split_once('=').map_or(pair, |(k, _)| k);
+        if key.as_bytes().contains(&b'%') || key.as_bytes().contains(&b'+') {
+            needs_decode = true;
+            break;
+        }
+        if is_tracking_param(key) {
+            found_tracking = true;
+        }
+    }
+    if !needs_decode {
+        if !found_tracking {
+            return;
+        }
+        let mut rebuilt = String::with_capacity(raw_query.len());
+        for pair in raw_query.split('&') {
+            if pair.is_empty() {
+                continue;
+            }
+            let key = pair.split_once('=').map_or(pair, |(k, _)| k);
+            if is_tracking_param(key) {
+                continue;
+            }
+            if !rebuilt.is_empty() {
+                rebuilt.push('&');
+            }
+            rebuilt.push_str(pair);
+        }
+        if rebuilt.is_empty() {
+            url.set_query(None);
+        } else {
+            url.set_query(Some(&rebuilt));
+        }
+        return;
+    }
+
+    if !url.query_pairs().any(|(k, _)| is_tracking_param(&k)) {
         return;
     }
     let kept: Vec<(String, String)> = url
@@ -113,7 +169,13 @@ pub fn strip_tracking_params(url: &Url) -> Url {
 #[must_use]
 pub fn normalize_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.bytes().any(|b| b < 0x20 || b == 0x7F) || has_forbidden_uri_scheme(trimmed) {
+    if trimmed.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        return None;
+    }
+    let bytes = trimmed.as_bytes();
+    let is_http_prefix = (bytes.len() >= 8 && bytes[..8].eq_ignore_ascii_case(b"https://"))
+        || (bytes.len() >= 7 && bytes[..7].eq_ignore_ascii_case(b"http://"));
+    if !is_http_prefix && has_forbidden_uri_scheme(trimmed) {
         return None;
     }
     let mut parsed = Url::parse(trimmed).ok()?;
@@ -137,6 +199,8 @@ pub struct ExtractedDocument {
     pub article_html: Option<String>,
     pub plain_text: String,
     pub reading_minutes: u32,
+    /// Set when `kind` is a book.
+    pub book: Option<PageBook>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -150,10 +214,10 @@ enum MetaSlot<'a> {
 impl<'a> MetaSlot<'a> {
     fn record(&mut self, content: Option<&'a str>) {
         if matches!(self, Self::Unseen) {
-            *self = match content.map(str::trim).filter(|s| !s.is_empty()) {
-                Some(val) => Self::Value(val),
-                None => Self::Empty,
-            };
+            *self = content
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map_or(Self::Empty, Self::Value);
         }
     }
 
@@ -235,10 +299,16 @@ pub fn extract_document_with_limit(
             article_html: None,
             plain_text: String::new(),
             reading_minutes: 0,
+            book: None,
         };
     }
     let doc = Html::parse_document(raw_html);
     let meta = extract_meta_fields(&doc);
+    // A page that says it is a book is one, unless its address says it is something else.
+    let book = matches!(kind, ItemKind::Article | ItemKind::Book)
+        .then(|| book_on_page(&doc, page_url, kind == ItemKind::Book))
+        .flatten();
+    let kind = if book.is_some() { ItemKind::Book } else { kind };
 
     let title = meta
         .og_title
@@ -302,6 +372,7 @@ pub fn extract_document_with_limit(
         article_html: sanitized,
         plain_text,
         reading_minutes,
+        book,
     }
 }
 

@@ -1,5 +1,6 @@
 //! Top-level navigation routes, modal overlays, and tabs for Inkling.
 
+use inkling_protocol::LastLinkImport;
 /// Primary route shown in the main workspace frame.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Route {
@@ -102,4 +103,19 @@ pub enum ModalKind {
     About,
     /// Keyboard Shortcuts reference panel.
     Shortcuts,
+    /// Asks before something is deleted for good.
+    ConfirmDelete(DeleteTarget),
+    /// Asks before the links of a chosen file are saved.
+    ConfirmImport,
+    /// Asks before the last import is taken back.
+    ConfirmUndoImport(LastLinkImport),
+}
+
+/// What a permanent delete would remove.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeleteTarget {
+    /// One item.
+    Item(String),
+    /// Everything in the Trash.
+    Trash,
 }

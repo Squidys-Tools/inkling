@@ -16179,6 +16179,30 @@ pub struct ExportLibraryResponse {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
     )]
     pub exported_at: i64,
+    /// Field 5: `asset_files`
+    #[serde(
+        rename = "assetFiles",
+        alias = "asset_files",
+        with = "::buffa::json_helpers::uint64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u64"
+    )]
+    pub asset_files: u64,
+    /// Field 6: `asset_bytes`
+    #[serde(
+        rename = "assetBytes",
+        alias = "asset_bytes",
+        with = "::buffa::json_helpers::uint64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u64"
+    )]
+    pub asset_bytes: u64,
+    /// Field 7: `skipped_assets`
+    #[serde(
+        rename = "skippedAssets",
+        alias = "skipped_assets",
+        with = "::buffa::json_helpers::uint64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u64"
+    )]
+    pub skipped_assets: u64,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -16190,6 +16214,9 @@ impl ::core::fmt::Debug for ExportLibraryResponse {
             .field("spaces", &self.spaces)
             .field("directory", &self.directory)
             .field("exported_at", &self.exported_at)
+            .field("asset_files", &self.asset_files)
+            .field("asset_bytes", &self.asset_bytes)
+            .field("skipped_assets", &self.skipped_assets)
             .finish()
     }
 }
@@ -16232,6 +16259,16 @@ impl ::buffa::Message for ExportLibraryResponse {
         if self.exported_at != 0i64 {
             size += 1u64 + ::buffa::types::int64_encoded_len(self.exported_at) as u64;
         }
+        if self.asset_files != 0u64 {
+            size += 1u64 + ::buffa::types::uint64_encoded_len(self.asset_files) as u64;
+        }
+        if self.asset_bytes != 0u64 {
+            size += 1u64 + ::buffa::types::uint64_encoded_len(self.asset_bytes) as u64;
+        }
+        if self.skipped_assets != 0u64 {
+            size
+                += 1u64 + ::buffa::types::uint64_encoded_len(self.skipped_assets) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -16253,6 +16290,15 @@ impl ::buffa::Message for ExportLibraryResponse {
         }
         if self.exported_at != 0i64 {
             ::buffa::types::put_int64_field(4u32, self.exported_at, buf);
+        }
+        if self.asset_files != 0u64 {
+            ::buffa::types::put_uint64_field(5u32, self.asset_files, buf);
+        }
+        if self.asset_bytes != 0u64 {
+            ::buffa::types::put_uint64_field(6u32, self.asset_bytes, buf);
+        }
+        if self.skipped_assets != 0u64 {
+            ::buffa::types::put_uint64_field(7u32, self.skipped_assets, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -16295,6 +16341,27 @@ impl ::buffa::Message for ExportLibraryResponse {
                 )?;
                 self.exported_at = ::buffa::types::decode_int64(buf)?;
             }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.asset_files = ::buffa::types::decode_uint64(buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.asset_bytes = ::buffa::types::decode_uint64(buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.skipped_assets = ::buffa::types::decode_uint64(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -16307,6 +16374,9 @@ impl ::buffa::Message for ExportLibraryResponse {
         self.spaces = 0u64;
         self.directory.clear();
         self.exported_at = 0i64;
+        self.asset_files = 0u64;
+        self.asset_bytes = 0u64;
+        self.skipped_assets = 0u64;
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -16493,6 +16563,16 @@ pub struct ImportLibraryResponse {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u64"
     )]
     pub spaces: u64,
+    /// Files copied into the library, including any an existing item was missing.
+    ///
+    /// Field 4: `asset_files`
+    #[serde(
+        rename = "assetFiles",
+        alias = "asset_files",
+        with = "::buffa::json_helpers::uint64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u64"
+    )]
+    pub asset_files: u64,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -16503,6 +16583,7 @@ impl ::core::fmt::Debug for ImportLibraryResponse {
             .field("imported", &self.imported)
             .field("skipped", &self.skipped)
             .field("spaces", &self.spaces)
+            .field("asset_files", &self.asset_files)
             .finish()
     }
 }
@@ -16542,6 +16623,9 @@ impl ::buffa::Message for ImportLibraryResponse {
         if self.spaces != 0u64 {
             size += 1u64 + ::buffa::types::uint64_encoded_len(self.spaces) as u64;
         }
+        if self.asset_files != 0u64 {
+            size += 1u64 + ::buffa::types::uint64_encoded_len(self.asset_files) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -16560,6 +16644,9 @@ impl ::buffa::Message for ImportLibraryResponse {
         }
         if self.spaces != 0u64 {
             ::buffa::types::put_uint64_field(3u32, self.spaces, buf);
+        }
+        if self.asset_files != 0u64 {
+            ::buffa::types::put_uint64_field(4u32, self.asset_files, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -16595,6 +16682,13 @@ impl ::buffa::Message for ImportLibraryResponse {
                 )?;
                 self.spaces = ::buffa::types::decode_uint64(buf)?;
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.asset_files = ::buffa::types::decode_uint64(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -16606,6 +16700,7 @@ impl ::buffa::Message for ImportLibraryResponse {
         self.imported = 0u64;
         self.skipped = 0u64;
         self.spaces = 0u64;
+        self.asset_files = 0u64;
         self.__buffa_unknown_fields.clear();
     }
 }

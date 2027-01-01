@@ -1,6 +1,7 @@
 import { registerFonts } from "inkling-ui";
 import { color, font } from "inkling-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { initMascotWasm } from "inkling-wasm";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import browser from "webextension-polyfill";
@@ -57,11 +58,13 @@ document.documentElement.className = stylex.props(styles.html).className ?? "";
 document.body.className = stylex.props(styles.body).className ?? "";
 registerFonts();
 
-// The card is measured on its first render, so its fonts must be in by then.
+// The popup is sized on its first render, so its fonts must be in by then, and the mascot
+// it draws needs its WebAssembly first.
 const [choices, connection] = await Promise.all([
   openTab().catch(() => null),
   link(),
   document.fonts.ready,
+  initMascotWasm(),
 ]);
 createRoot(root).render(
   <StrictMode>

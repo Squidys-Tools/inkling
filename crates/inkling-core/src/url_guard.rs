@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use thiserror::Error;
-use url::Url;
+use url::{Host, Url};
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum UrlError {
@@ -46,28 +46,19 @@ fn authority_contains_userinfo(raw: &str) -> bool {
 /// or known cloud instance metadata endpoints.
 #[must_use]
 pub fn is_blocked_hostname(normalized_host: &str) -> bool {
-    const BLOCKED_EXACT: &[&str] = &[
-        "localhost",
-        "localhost.localdomain",
-        "metadata",
-        "metadata.goog",
-        "metadata.google.internal",
-        "metadata.azure.internal",
-        "instance-data",
-        "instance-data.ec2.internal",
-    ];
-    const BLOCKED_SUFFIXES: &[&str] = &[
-        ".localhost",
-        ".local",
-        ".internal",
-        ".localdomain",
-        ".home.arpa",
-    ];
-
-    BLOCKED_EXACT.contains(&normalized_host)
-        || BLOCKED_SUFFIXES
-            .iter()
-            .any(|suffix| normalized_host.ends_with(suffix))
+    // Every blocked exact host and suffix ends in one of {t, n, a, g, l}, so common
+    // public TLDs (.com, .org, .net, .dev, .io, .rs, etc.) reject in O(1) without scanning.
+    let bytes = normalized_host.as_bytes();
+    match bytes.last() {
+        Some(b't') => bytes == b"localhost" || bytes.ends_with(b".localhost"),
+        Some(b'n') => bytes == b"localhost.localdomain" || bytes.ends_with(b".localdomain"),
+        Some(b'a') => {
+            bytes == b"metadata" || bytes == b"instance-data" || bytes.ends_with(b".home.arpa")
+        }
+        Some(b'g') => bytes == b"metadata.goog",
+        Some(b'l') => bytes.ends_with(b".local") || bytes.ends_with(b".internal"),
+        _ => false,
+    }
 }
 
 pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
@@ -83,29 +74,50 @@ pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
     {
         return Err(UrlError::EmbeddedCredentials);
     }
-    let Some(raw_host) = parsed.host_str() else {
-        return Err(UrlError::Invalid("missing host".to_owned()));
-    };
-    let normalized = normalize_host(raw_host);
-    if normalized.is_empty() {
-        return Err(UrlError::Invalid("empty host".to_owned()));
-    }
-    if is_blocked_hostname(&normalized) {
-        return Err(UrlError::BlockedHost(raw_host.to_owned()));
-    }
-    if let Ok(ip) = normalized
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .parse::<IpAddr>()
-        && !is_safe_fetch_ip(ip)
-    {
-        return Err(UrlError::BlockedHost(raw_host.to_owned()));
-    }
-    if normalized.as_ref() != raw_host {
-        let updated = normalized.into_owned();
-        parsed
-            .set_host(Some(&updated))
-            .map_err(|err| UrlError::Invalid(err.to_string()))?;
+    match parsed.host() {
+        None => return Err(UrlError::Invalid("missing host".to_owned())),
+        Some(Host::Ipv4(v4)) => {
+            if !is_safe_ipv4(v4) {
+                return Err(UrlError::BlockedHost(v4.to_string()));
+            }
+        }
+        Some(Host::Ipv6(v6)) => {
+            if !is_safe_ipv6(v6) {
+                return Err(UrlError::BlockedHost(format!("[{v6}]")));
+            }
+        }
+        Some(Host::Domain(raw_host)) => {
+            if !raw_host.ends_with('.') {
+                // `url::Url` already lowercases ASCII domain labels on parse.
+                if raw_host.is_empty() {
+                    return Err(UrlError::Invalid("empty host".to_owned()));
+                }
+                if is_blocked_hostname(raw_host) {
+                    return Err(UrlError::BlockedHost(raw_host.to_owned()));
+                }
+                return Ok(parsed);
+            }
+            let normalized = normalize_host(raw_host);
+            if normalized.is_empty() {
+                return Err(UrlError::Invalid("empty host".to_owned()));
+            }
+            if is_blocked_hostname(&normalized) {
+                return Err(UrlError::BlockedHost(raw_host.to_owned()));
+            }
+            if normalized
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_digit)
+                && let Ok(ip) = normalized.parse::<IpAddr>()
+                && !is_safe_fetch_ip(ip)
+            {
+                return Err(UrlError::BlockedHost(raw_host.to_owned()));
+            }
+            let updated = normalized.into_owned();
+            parsed
+                .set_host(Some(&updated))
+                .map_err(|err| UrlError::Invalid(err.to_string()))?;
+        }
     }
     Ok(parsed)
 }
@@ -118,7 +130,7 @@ pub fn is_safe_fetch_ip(ip: IpAddr) -> bool {
     }
 }
 
-fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
+const fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
     let octets = ip.octets();
     let is_this_network = octets[0] == 0;
     let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
@@ -190,7 +202,7 @@ pub fn extract_embedded_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
 }
 
 #[must_use]
-fn ipv4_from_segments(hi: u16, lo: u16) -> Ipv4Addr {
+const fn ipv4_from_segments(hi: u16, lo: u16) -> Ipv4Addr {
     let [a, b] = hi.to_be_bytes();
     let [c, d] = lo.to_be_bytes();
     Ipv4Addr::new(a, b, c, d)
@@ -222,8 +234,90 @@ fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
         || is_orchid)
 }
 
+enum FastLabel {
+    Found(String),
+    Empty,
+    Fallback,
+}
+
+/// Fast-path host extractor for clean ASCII `http://` and `https://` URLs,
+/// avoiding full `url::Url` parsing and allocation on the common path.
+fn fast_display_source_label(raw: &str) -> FastLabel {
+    let trimmed = raw.trim_ascii();
+    let bytes = trimmed.as_bytes();
+    let rest_start = if bytes.len() >= 8 && bytes[..8].eq_ignore_ascii_case(b"https://") {
+        8
+    } else if bytes.len() >= 7 && bytes[..7].eq_ignore_ascii_case(b"http://") {
+        7
+    } else {
+        return FastLabel::Fallback;
+    };
+    let rest = &trimmed[rest_start..];
+    let rest_bytes = rest.as_bytes();
+    let mut auth_end = rest_bytes.len();
+    let mut colon_idx: Option<usize> = None;
+    for (idx, &b) in rest_bytes.iter().enumerate() {
+        match b {
+            b'/' | b'?' | b'#' => {
+                auth_end = idx;
+                break;
+            }
+            b':' => {
+                if colon_idx.is_some() {
+                    return FastLabel::Fallback;
+                }
+                colon_idx = Some(idx);
+            }
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' => {}
+            _ => return FastLabel::Fallback,
+        }
+    }
+    if let Some(ci) = colon_idx {
+        let port_str = &rest[ci + 1..auth_end];
+        if !port_str.is_empty() && port_str.parse::<u16>().is_err() {
+            return FastLabel::Fallback;
+        }
+    }
+    // Verify remainder has no ASCII control chars or backslashes that could invalidate WHATWG parse.
+    if rest_bytes[auth_end..]
+        .iter()
+        .any(|&b| b < 0x20 || b == 0x7F)
+    {
+        return FastLabel::Fallback;
+    }
+    let host_raw = &rest[..colon_idx.unwrap_or(auth_end)];
+    if host_raw.is_empty()
+        || host_raw.starts_with('.')
+        || host_raw.contains("..")
+        || host_raw.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    {
+        // Defer edge cases (empty, IPv4/numeric normalization, consecutive dots) to `Url::parse`.
+        return FastLabel::Fallback;
+    }
+    let trimmed_host = host_raw.trim_end_matches('.');
+    if trimmed_host.is_empty() {
+        return FastLabel::Empty;
+    }
+    let stripped =
+        if trimmed_host.len() >= 4 && trimmed_host.as_bytes()[..4].eq_ignore_ascii_case(b"www.") {
+            &trimmed_host[4..]
+        } else {
+            trimmed_host
+        };
+    if stripped.bytes().any(|b| b.is_ascii_uppercase()) {
+        FastLabel::Found(stripped.to_ascii_lowercase())
+    } else {
+        FastLabel::Found(stripped.to_owned())
+    }
+}
+
 /// Extracts a clean display label (e.g. `example.com`) from a URL string.
 pub fn display_source_label(raw: &str) -> Option<String> {
+    match fast_display_source_label(raw) {
+        FastLabel::Found(label) => return Some(label),
+        FastLabel::Empty => return None,
+        FastLabel::Fallback => {}
+    }
     let parsed = Url::parse(raw).ok()?;
     let normalized = normalize_host(parsed.host_str()?);
     if normalized.is_empty() {

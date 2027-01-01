@@ -31,7 +31,8 @@ pub const MAX_INITIAL_BODY_PREALLOC_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum FetchError {
-    #[error("blocked unsafe url: {0}")]
+    /// The reason stays out of the message, which is logged, as it can name the address.
+    #[error("blocked unsafe url")]
     UnsafeUrl(#[from] UrlError),
     #[error("dns resolution returned blocked or private ip address")]
     BlockedIp,
@@ -49,9 +50,16 @@ pub enum FetchError {
     #[error("http status {status}")]
     HttpStatus { status: u16 },
     #[error("network error: {0}")]
-    Transport(#[from] reqwest::Error),
+    Transport(#[source] reqwest::Error),
     #[error("dns error: {0}")]
     Dns(#[from] std::io::Error),
+}
+
+/// Errors are logged and kept with their job, and neither may name what a person saved.
+impl From<reqwest::Error> for FetchError {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Transport(error.without_url())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -93,8 +101,6 @@ impl FetchedDocument {
     }
 }
 
-/// Configurable SSRF-hardened async HTTP fetcher that enforces URL validation,
-/// DNS IP pinning, scheme-downgrade protection, and response size caps.
 /// Header names stripped automatically whenever a redirect crosses an origin boundary.
 pub const SENSITIVE_REDIRECT_HEADERS: [&str; 4] = [
     "authorization",
@@ -103,6 +109,9 @@ pub const SENSITIVE_REDIRECT_HEADERS: [&str; 4] = [
     "x-api-key",
 ];
 
+/// Configurable SSRF-hardened async HTTP fetcher.
+///
+/// Enforces URL validation, DNS IP pinning, scheme-downgrade protection, and response size caps.
 #[derive(Debug, Clone, Default)]
 pub struct SafeFetcher {
     options: FetchOptions,
@@ -123,7 +132,7 @@ impl SafeFetcher {
 
     /// Overrides the maximum response body byte cap.
     #[must_use]
-    pub fn with_max_bytes(mut self, max_bytes: usize) -> Self {
+    pub const fn with_max_bytes(mut self, max_bytes: usize) -> Self {
         self.options.max_bytes = max_bytes;
         self
     }
@@ -147,7 +156,7 @@ impl SafeFetcher {
 
     /// Returns a reference to the configured [`FetchOptions`].
     #[must_use]
-    pub fn options(&self) -> &FetchOptions {
+    pub const fn options(&self) -> &FetchOptions {
         &self.options
     }
 
@@ -178,13 +187,14 @@ pub fn validate_content_type_allowlist(
     };
     let matched = allowlist.iter().any(|allowed| {
         let pattern = allowed.trim();
-        if let Some(prefix) = pattern.strip_suffix("/*") {
-            actual.split_once('/').is_some_and(|(kind, subtype)| {
-                !subtype.is_empty() && kind.eq_ignore_ascii_case(prefix)
-            })
-        } else {
-            actual.eq_ignore_ascii_case(pattern)
-        }
+        pattern.strip_suffix("/*").map_or_else(
+            || actual.eq_ignore_ascii_case(pattern),
+            |prefix| {
+                actual.split_once('/').is_some_and(|(kind, subtype)| {
+                    !subtype.is_empty() && kind.eq_ignore_ascii_case(prefix)
+                })
+            },
+        )
     });
     if matched {
         Ok(())
@@ -476,3 +486,31 @@ async fn fetch_url_checked(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod logged_message_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_failed_fetch_does_not_name_the_address() {
+        // Nothing listens on a port that was just given back.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("port")
+            .port();
+        let options = FetchOptions {
+            allow_private_ips: true,
+            ..FetchOptions::default()
+        };
+        let link = format!("http://127.0.0.1:{port}/heron-notes?key=secret");
+
+        let error = fetch_url(&link, &options).await.expect_err("refused");
+
+        let logged = format!("{error}: {:?}", std::error::Error::source(&error));
+        assert!(matches!(error, FetchError::Transport(_)), "{error}");
+        assert!(
+            !logged.contains("heron") && !logged.contains("secret"),
+            "{logged}"
+        );
+    }
+}

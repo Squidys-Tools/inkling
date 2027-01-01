@@ -31,3 +31,8 @@ declare module "virtual:site-media" {
   >;
   export default media;
 }
+
+declare module "*?url&no-inline" {
+  const url: string;
+  export default url;
+}

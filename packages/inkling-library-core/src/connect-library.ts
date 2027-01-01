@@ -121,7 +121,11 @@ export function createConnectLibraryAdapter(options: TransportOptions) {
       };
     },
 
-    async cards(input: { scope: CardScope; cursor: string | null; limit: number }): Promise<CardPage> {
+    async cards(input: {
+      scope: CardScope;
+      cursor: string | null;
+      limit: number;
+    }): Promise<CardPage> {
       const scope =
         input.scope._tag === "Active"
           ? { scope: { case: "active" as const, value: true } }
@@ -160,7 +164,11 @@ export function createConnectLibraryAdapter(options: TransportOptions) {
       return res.spaces.map(mapSpace);
     },
 
-    async createSpace(input: { name: string; color?: SpaceColor; kind?: SpaceKind }): Promise<Space> {
+    async createSpace(input: {
+      name: string;
+      color?: SpaceColor;
+      kind?: SpaceKind;
+    }): Promise<Space> {
       const res = await clients.library.createSpace({
         name: input.name,
         color: spaceColorToPb(input.color),

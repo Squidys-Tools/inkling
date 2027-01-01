@@ -36,12 +36,7 @@ export function Choice<K extends string>({
     >
       <span
         aria-hidden="true"
-        {...stylex.props(
-          s.slider,
-          paper && s.paperSlider,
-          s.size(options.length),
-          s.slot(index),
-        )}
+        {...stylex.props(s.slider, paper && s.paperSlider, s.size(options.length), s.slot(index))}
       />
       {options.map((option, i) => (
         <label

@@ -244,8 +244,8 @@ pub(super) async fn scenario_responsive_viewports_and_themes_matrix(
             let audit = audit_runtime_with_peers(
                 &drv.rt,
                 viewport,
-                &["inkling-root", "workspace-topbar", "topbar-add-btn"],
-                &[&["topbar-theme-toggle", "topbar-add-btn"]],
+                &["inkling-root", "workspace-topbar", "search-bar-pill"],
+                &[],
             );
             if audit.is_clean() {
                 clean_cells += 1;

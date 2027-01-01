@@ -1,9 +1,12 @@
 use crate::model::ParsedBookmark;
 use inkling_core::parse_safe_http_url;
-use scraper::{Html, Selector};
+use scraper::{ElementRef, Html, Selector};
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 const MAX_INITIAL_CAPACITY: usize = 65_536;
+static ANCHOR_HREF_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("a[href]").expect("static CSS selector a[href] is valid"));
 
 /// Estimates the number of anchor `href=` attributes in a Netscape HTML export
 /// using a single zero-allocation byte scan so output buffers can be preallocated.
@@ -34,13 +37,10 @@ pub fn parse_netscape_html_with_limit(
         return Vec::new();
     }
     let doc = Html::parse_document(html);
-    let Ok(sel) = Selector::parse("a[href]") else {
-        return Vec::new();
-    };
     let estimated = estimate_netscape_anchor_count(html).min(max_entries);
     let mut out = Vec::with_capacity(estimated);
     let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
-    for el in doc.select(&sel) {
+    for el in doc.select(&ANCHOR_HREF_SELECTOR) {
         if out.len() >= max_entries {
             break;
         }
@@ -89,28 +89,133 @@ pub fn parse_netscape_html_with_limit(
             title,
             saved_at_ms,
             tags,
-            folder: Vec::new(),
-            note: None,
+            folder: folder_path(el),
+            note: description(el),
         });
     }
     out
 }
 
-/// Decodes common HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&apos;`, `&#x27;`),
-/// including double-encoded titles produced by legacy bookmark exporters.
+/// The folders `link` is filed in, outermost first. Each `<DL>` around it is named by the
+/// `<H3>` written before it.
+fn folder_path(link: ElementRef<'_>) -> Vec<String> {
+    let mut folders: Vec<String> = link
+        .ancestors()
+        .filter_map(ElementRef::wrap)
+        .filter(|el| el.value().name() == "dl")
+        .filter_map(heading_of)
+        .filter_map(|heading| {
+            let attrs = heading.value();
+            let name = clean_opt(&decode_html_entities(&heading.text().collect::<String>()))?;
+            let root = attrs.attr("personal_toolbar_folder").is_some()
+                || attrs.attr("unfiled_bookmarks_folder").is_some()
+                || crate::is_root_folder(&name);
+            (!root).then_some(name)
+        })
+        .collect();
+    folders.reverse();
+    folders
+}
+
+/// The `<H3>` naming the folder whose list is `list`.
+fn heading_of(list: ElementRef<'_>) -> Option<ElementRef<'_>> {
+    let before = |el: ElementRef<'_>| {
+        el.prev_siblings()
+            .filter_map(ElementRef::wrap)
+            .take_while(|sibling| sibling.value().name() != "dl")
+            .find_map(|sibling| {
+                if sibling.value().name() == "h3" {
+                    Some(sibling.id())
+                } else {
+                    sibling
+                        .children()
+                        .filter_map(ElementRef::wrap)
+                        .find(|child| child.value().name() == "h3")
+                        .map(|child| child.id())
+                }
+            })
+    };
+    // A folder with a description has its list inside that `<DD>`.
+    let id = before(list).or_else(|| {
+        let parent = ElementRef::wrap(list.parent()?)?;
+        (parent.value().name() == "dd").then(|| before(parent))?
+    })?;
+    list.tree().get(id).and_then(ElementRef::wrap)
+}
+
+/// What is written under `link`, in the `<DD>` that follows it.
+fn description(link: ElementRef<'_>) -> Option<String> {
+    let entry = ElementRef::wrap(link.parent()?).filter(|el| el.value().name() == "dt")?;
+    let below = entry.next_siblings().find_map(ElementRef::wrap)?;
+    if below.value().name() != "dd" {
+        return None;
+    }
+    let mut words = String::new();
+    for child in below.children() {
+        match ElementRef::wrap(child) {
+            Some(el) if matches!(el.value().name(), "dl" | "dt" | "h3") => break,
+            Some(el) => words.extend(el.text()),
+            None => words.push_str(child.value().as_text().map_or("", |text| &**text)),
+        }
+    }
+    clean_opt(&decode_html_entities(&words))
+}
+
+/// Decodes common HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&apos;`, `&#x27;`)
+/// in a single linear pass, including double-encoded titles produced by legacy bookmark exporters.
 #[must_use]
 pub fn decode_html_entities(raw: &str) -> String {
-    if !raw.contains('&') {
+    let bytes = raw.as_bytes();
+    let Some(first_amp) = bytes.iter().position(|&b| b == b'&') else {
         return raw.to_owned();
+    };
+    let mut out = String::with_capacity(raw.len());
+    out.push_str(&raw[..first_amp]);
+    let mut i = first_amp;
+    while i < bytes.len() {
+        if bytes[i] == b'&' {
+            let rest = &raw[i..];
+            if let Some((ch, consumed)) = decode_entity_prefix(rest) {
+                out.push(ch);
+                i += consumed;
+                continue;
+            }
+            if let Some(next_amp) = bytes[i + 1..].iter().position(|&b| b == b'&') {
+                out.push_str(&raw[i..=i + next_amp]);
+                i += 1 + next_amp;
+            } else {
+                out.push_str(rest);
+                break;
+            }
+        } else if let Some(next_amp) = bytes[i..].iter().position(|&b| b == b'&') {
+            out.push_str(&raw[i..i + next_amp]);
+            i += next_amp;
+        } else {
+            out.push_str(&raw[i..]);
+            break;
+        }
     }
-    raw.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&#X27;", "'")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    out
+}
+
+#[inline]
+fn decode_entity_prefix(rest: &str) -> Option<(char, usize)> {
+    if rest.starts_with("&amp;") {
+        Some(('&', 5))
+    } else if rest.starts_with("&lt;") {
+        Some(('<', 4))
+    } else if rest.starts_with("&gt;") {
+        Some(('>', 4))
+    } else if rest.starts_with("&quot;") {
+        Some(('"', 6))
+    } else if rest.starts_with("&#39;") {
+        Some(('\'', 5))
+    } else if rest.starts_with("&apos;") || rest.starts_with("&#x27;") || rest.starts_with("&#X27;")
+    {
+        Some(('\'', 6))
+    } else {
+        None
+    }
 }
 
 fn clean_opt(raw: &str) -> Option<String> {

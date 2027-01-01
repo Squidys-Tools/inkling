@@ -1,9 +1,4 @@
-import {
-  UpdateChannel,
-  UpdateStatus,
-  type ReleaseSummary,
-  type UpdateSnapshot,
-} from "inkling-rpc";
+import { UpdateChannel, UpdateStatus, type ReleaseSummary, type UpdateSnapshot } from "inkling-rpc";
 
 export const DOWNLOAD_BASE_URL = "https://dl.getinkling.dev";
 

@@ -1,36 +1,31 @@
 # PDF viewer
 
-A saved PDF keeps its own card, and **Open PDF** replaces the item's stage with a dark reader for the file itself: every page in one scrolling column, a page rail when there is more than one page, arrow-key paging, manual zoom with Fit, and a way back to the item's ordinary artwork. The sidebar and Info panel stay visible around the stage. Status: **driven** on Linux and Windows, with the harness's generated three-page PDF.
+A saved PDF with a local file opens on rendered pages inside Detail while Read mode is active. Pages are decoded and rasterized off the render thread, one drawing at a time. Ordinary pages are drawn around 1520 pixels across, zoomed pages up to 3040, and thumbnails around 128 pixels across. Only visible pages are requested; switching to Edit or leaving the stage closes the reader and releases file/page state.
 
-## Sub-features
+The viewer fits pages to available width by default. Zoom steps are 25 percentage points from 50% through 300%; the center button shows the current percent and resets to fit width (100%). Buttons are keyed by signed step: `pdf-zoom--1`, `pdf-zoom-0`, and `pdf-zoom-1`. Ctrl/Cmd+-, Ctrl/Cmd+=, and Ctrl/Cmd+0 use the same PDF zoom while a PDF is open instead of changing card density. Multi-page PDFs show `detail-pdf-rail`; each `pdf-thumb-<index>` scrolls `detail-pdf-scroll` to its page. Pages are `pdf-page-<index>-<path>` and expose accessible labels such as `Page 1 of 2`. An unreadable PDF keeps the card's fallback picture/text and says it cannot be shown rather than disappearing.
 
-- `pdf-open` the item page offers **Open PDF** only while the item has a local PDF file; opening loads the document without leaving the item route.
-- `pdf-pages` all pages render in order, and a multi-page PDF gets the rail and `←`/`→` keyboard paging.
-- `pdf-zoom` the zoom stepper changes the scale in 25-point steps from 50% to 300%, hides a direction at its limit, and **Fit** appears only after manual zoom.
-- `pdf-close` the close button or `Escape` returns to the item stage with its ordinary controls still working.
+## User path
 
-## How to get to it (user POV)
+- Open a PDF item. Toggle back to text/metadata with `detail-reader-toggle` (`Edit`).
+- Zoom controls are in the small page bar; thumbnails are in the left rail for multi-page documents.
 
-- Save or import a PDF, open its item page, and choose **Open PDF** in the Info section.
-- The first page starts fit to width. On a multi-page file the page rail and arrow keys choose the current page. The minus and plus buttons change zoom; after either is used, **Fit** offers the fit-to-width scale again.
-- `Escape` or the close button returns to the item artwork.
+## Prove it live
 
-## Driving it through the app
+The interactive demo fixture currently turns PDF rows into notes during its SQLite seed round-trip, so do not use it for live PDF proof. Use the static preloaded scene and the Runtime test.
 
-Preconditions: a seeded desktop run launched with `$I launch --pdf`. The harness writes a generated three-page `verification.pdf` for seed item `10` before Electron starts, because the real file picker cannot be automated. The PDF fixture is harness-generated and harmless; it is not a user document.
+1. Render static scene `site-pdf`; inspect rendered pages, thumbnails, current-page state, zoom bar, and layout at the scene viewport.
+2. Run `cargo test -p inkling-app --test pdf_pages` when changing viewer behavior. It uses a small temporary two-page PDF and proves page/thumbnail rendering, zoom math, thumbnail scrolling, Edit transition, and resource release.
+3. If building an interactive fixture for a PDF, verify the asset path stays inside the disposable library and do not use files from the user's real library.
+4. Snapshot and audit the viewer in both themes when changing layout or colors.
 
-- Open the seeded PDF item: `$I command navigate to=/item/10`. `$I command click control=open-pdf`.
-- Proof open: `$I snap <name>` shows the dark viewer, the first page content and the rail. `$I state` still reports route `/item/10` and includes controls `pdf-page-1`, `pdf-page-2`, `pdf-page-3` and `close-pdf`. The viewer replaces only the stage, so `open-pdf` and the other item-page controls outside the stage can still be listed and visible; they are not evidence that the viewer failed to open.
-- Turn a page with the rail: `$I command click control=pdf-page-2`; then with the keyboard: `$I command press key=ArrowRight`. Prove the selected page from the screenshot or the visible page count (the rail's `aria-current` is not part of window state, and the Linux accessibility tree did not expose it in the 2026-12-14 pass).
-- Zoom and fit: `$I command click control=pdf-zoom-larger` (or `pdf-zoom-smaller`). After one click `$I state` includes `pdf-fit`, and `$I snap <name>` shows the manual percentage. Click `pdf-fit` and prove the pill returns to the fit percentage in the screenshot.
-- Close twice in separate passes if time allows: `$I command press key=Escape` and `$I command click control=close-pdf`. Each returns to the item artwork; `open-pdf` still is reachable because it lives in the Info panel.
-- Evidence: `pdf-open`, `pdf-page`, `pdf-zoom` and `pdf-closed` screenshots, plus the relevant `state` and tree excerpts in `PROOF.md`.
+## Automated coverage
 
-## Gotchas
+- `cargo test -p inkling-app --test pdf_pages`: the authoritative Runtime proof listed above.
+- Static scene `site-pdf`: preloaded real multi-page sample rendering.
+- `cargo test -p inkling-app --test item_keys`: item stepping coverage; keymap source is authoritative for the current bare-arrow PDF exclusion.
+- `cargo test -p inkling-app --test item_text`: extracted PDF/OCR text appears in the Inspector when present.
+- Backend extraction/OCR is separate coverage in `inkling-jobs` and does not prove page rendering.
 
-- The PDF fixture deliberately has three pages. A one-page file has no rail or keyboard paging, so it cannot prove the navigation surface.
-- At a limit the stepper's button for that direction is hidden and disabled, so `click` does nothing.
-- The page count text is intentionally `aria-hidden`; the rail buttons, visible page content and screenshots are the accessible evidence.
-- `state.controls` can prove which PDF controls are reachable, but not the current zoom or selected page; use screenshots for those.
-- The feature is separate from OCR/search. A visible rendered page proves the viewer, not that PDF text was indexed.
-- The seed database's item `10` is a PDF shell with no file. Never update its database after launch; use `launch --pdf`, which writes the file and row before the app starts.
+## Left out
+
+The Runtime test uses blank pages, so it proves pipeline and layout rather than text/vector rendering quality. Static `site-pdf` is the visual proof. Large-document memory behavior and exotic PDF compatibility need targeted performance or corpus testing outside the free-form pass.

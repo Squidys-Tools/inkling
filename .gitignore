@@ -22,4 +22,6 @@ apps/site/.output/
 *.sw?
 
 packages/inkling-wasm/wasm/*.wasm
-.vercel/
+packages/inkling-wasm/demo/
+.wrangler/
+crates/inkling-desktop/gen/

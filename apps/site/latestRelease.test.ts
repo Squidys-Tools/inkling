@@ -74,7 +74,9 @@ describe("latestRelease", () => {
       megabytes: { windows: 42, mac: 38, appImage: 51, deb: 31 },
     });
     expect(channels.beta?.channel).toBe("nightly");
-    expect(channels.beta?.mac).toBe("https://dl.getinkling.dev/nightly/inkling-macos-aarch64.tar.gz");
+    expect(channels.beta?.mac).toBe(
+      "https://dl.getinkling.dev/nightly/inkling-macos-aarch64.tar.gz",
+    );
   });
 
   test("defaults to beta channel when only /nightly/manifest.json is published", async () => {
@@ -105,7 +107,9 @@ describe("latestRelease", () => {
     expect(requested).toEqual([LATEST_MANIFEST_URL, NIGHTLY_MANIFEST_URL, GITHUB_RELEASES_API]);
     expect(channels.defaultChannel).toBe("beta");
     expect(channels.stable).toBeNull();
-    expect(channels.beta?.mac).toBe("https://dl.getinkling.dev/nightly/inkling-macos-aarch64.tar.gz");
+    expect(channels.beta?.mac).toBe(
+      "https://dl.getinkling.dev/nightly/inkling-macos-aarch64.tar.gz",
+    );
     expect(channels.beta?.deb).toBeNull();
 
     const latest = await resolveLatestRelease(mockFetch, { isProduction: false });

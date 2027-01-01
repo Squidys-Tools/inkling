@@ -1,37 +1,38 @@
 # AI tools
 
-Settings > AI tools lets the user's own AI apps and a terminal use this library. **Let AI tools read your library** and **Let AI tools save to your library** are both off at first. `inkling search`, `list`, `get`, `file`, `spaces`, `add` and `mcp` ask the run's library service. Status: **driven** through this skill on Windows: the panel and both switches, terminal `list`/`spaces`/`search`/`get`/`add`/`file`, MCP initialize, tools list and `get_item`, and Codex connect/disconnect in the run's fake home. The commands and MCP server also run from a packaged Linux app in `tools/smoke/agent.ts`. macOS is not driven.
+Inkling exposes local AI access in two related ways: a local MCP endpoint for running clients and the `inkling-command` binary for command-line or stdio MCP use. Access is intentionally gated. AI agent read and AI agent save are independent settings; read covers search/list/spaces/get/file behavior, while save covers adding notes, quotes, links, and files. The MCP endpoint enable preference is persisted, but in current source the embedded `/mcp` router is mounted whenever the backend runs. There is no dedicated test that the endpoint toggle rejects MCP traffic, and free-form QA does not boot the real loopback endpoint, so endpoint enforcement is unverified.
 
-## Sub-features
+`inkling-command` currently opens the selected library database directly rather than requiring a running app. Its parser accepts `--server-url` and `--port`, but the current command path discards that endpoint; do not describe those flags as a working remote-client mode. It supports `status`, `search`, `list`, `get`, `file`, `add`, `spaces`, `triage`, and `mcp`. `search` and `list` accept `--kind`, `--space`, `--since`, and `--until`; `list` also accepts `--cursor` from the previous page's `next`. Search uses the already downloaded local embedding model when available. JSON output is sanitized against terminal control and bidirectional override characters.
 
-- `ai-tools-panel` the Settings rail has an **AI tools** section with the two switches, then **Connect** with a switch for each AI app, then **MCP config** with a Copy button. Turning either access switch off applies at once; there is no confirm.
-- `ai-tools-off` with a switch off, its commands fail and name the setting; nothing is read or saved.
-- `ai-tools-commands` `add` shows the new card in the open window without a reload; `search` and `get` find it. `file` copies the item's stored file without overwriting. The Trash is never listed.
-- `ai-tools-mcp` `inkling mcp` lists six tools and answers over standard input and output.
+`inkling-command triage` creates a disposable folder outside the library containing a playbook, copied logs, environment facts, and a counts-only library check; see [CLI triage](./cli-triage.md). It does not write to the library and does not send anything itself. It then offers to hand the folder to the user's own installed Claude Code, Codex, or Antigravity agent after explaining what that agent will read. Logs can name files or links even though the check itself is counts-only; the command tells the user this before handing over.
 
-## How to get to it (user POV)
+## User path
 
-- Choose **Settings**, then **AI tools**. Turn a switch on, then turn on an AI app's switch, or copy the config into any other app.
+- Settings, AI & MCP: `setting-mcp-enabled`, `setting-agent-read`, `setting-agent-save`, `setting-mcp-copy`, known app rows `setting-ai-<app key>`, and removal confirmation `setting-ai-keep`/`setting-ai-remove`.
+- CLI examples use the repository binary name `inkling-command`; its command-line help displays the command name `inkling`.
+- Run CLI tests only against disposable `--library` directories.
 
-## Driving it through the app
+## Prove it live
 
-Preconditions: seeded desktop run, `doctor` all PASS.
+Do not connect real AI applications or mutate their configuration during a verification pass.
 
-- **Open.** `$I command openSettings`, then `$I command click control=settings-ai`. `state.controls` lists `agent-read`, `agent-save`, `copy-mcp-config` and one switch for each AI app: `connect-claude`, `connect-claude-code`, `connect-codex`, `connect-antigravity`, `connect-grok`, `connect-cursor`, `connect-vscode` and `connect-lmstudio`.
-- **Stage the terminal.** `bun tools/repo/companion.ts` builds `.artifacts/electron-resources/library-service/inkling-command` (`inkling-command.exe` on Windows). Run it with `--library-directory <the run's library>` before the subcommand.
-- **Off first.** With both switches off, `list --limit 1 --json` exits 1 with `Reading is switched off. The user can turn on “Let AI tools read your library” in inkling’s Settings, under AI tools.` `add --note …` exits 1 with the matching `Saving is switched off` sentence.
-- **Switches.** `$I command select control=agent-read value=on`, and the same for `agent-save`. `$I snap <name>`.
-- **Commands.** `list --limit 2 --json` answers items; `spaces --json` answers the Spaces; `search kyoto --limit 5 --json` finds a seed; `get <id> --json` returns that id. `add --note … --json` answers `status` `created`; read the stored row, then read `state.cards` without reloading and `$I snap <name>`.
-- **A file round trip.** Add a small local file with `add <path> --json`; its row has `local_asset_path`. `file <id> --out <copy> --json` writes byte-identical content, and repeating the same output path exits 1 with `is already there` rather than overwriting.
-- **MCP.** Pipe an `initialize` request and a `tools/list` request to the same `inkling mcp` process. The tool names are `get_item`, `get_item_image`, `list_items`, `list_spaces`, `save_to_library` and `search_library`. A `tools/call` for `get_item` answers `structuredContent` for the requested id.
-- **MCP config.** `click control=copy-mcp-config` puts JSON containing `mcpServers` and `inkling` in `state.desktop.clipboard`; assert those facts without copying the path-bearing config into evidence.
-- **Connect safely.** Make a `.codex` folder in `<library>/home` first, then `click control=connect-codex`: the run's fake-home `config.toml` gains an `mcp_servers` inkling entry. Click the switch again, expect confirm label `Remove`, and `$I command answer confirm=true`; the entry is gone. Record that the file changed, not its path-bearing contents.
-- **Off last.** Select both access switches `off`; `list` exits 1 and names the setting again.
+1. In fixture `demo`, open Settings, AI & MCP and inspect endpoint/read/save toggles plus app rows when the host reports them.
+2. Toggle read/save and inspect visible state. Persistence is covered by the scenario below.
+3. Click `setting-mcp-copy` when config text is present and inspect only the toast, not the user's clipboard.
+4. For removal UX, use the Runtime test or inject no real host state: one click asks, `setting-ai-keep` cancels, `setting-ai-remove` sends the removal request.
+5. Run CLI commands against a temporary library only after enabling the access settings in that temporary database, or run the integration test binary. Never point the CLI at the user's real library for a proof.
+6. When changing triage, inspect the generated disposable folder, playbook, log copy rules, and agent handoff text. Do not actually launch an agent that uploads logs unless the user explicitly asks.
 
-## Gotchas
+## Automated coverage
 
-- Both switches live in `agent-access.json` beside the database. The service reads it at start and writes it from Settings, so editing it by hand under a running service does nothing.
-- A `connect-…` switch edits that AI app's settings. A run gives it `<library>/home` in place of the person's home folder: make the app's own folder there first, such as `.codex`, or the switch finds no app. A program or link it would open goes to `state.desktop.opened`. Under `launch --show` it edits the person's real settings: leave it alone there.
-- The config and the copied command hold paths under the user's home folder: keep them out of evidence.
-- Saving a link through the agent API writes `metadata.captureSource` `agent`; saving a note, quote or file writes no capture source.
-- On Windows the Rust build needs CMake and GNU make on `PATH`. If the leptonica compiler probe fails under a long worktree path, build the same crate with `CARGO_TARGET_DIR` in a short scratch path and copy `inkling-command.exe` and `inkling-library.exe` into `.artifacts/electron-resources/library-service/`; do not edit product code for that local build failure.
+- `cargo test -p inkling-app --test connect_ai`: settings copy toast, known app rows, and removal confirmation.
+- `cargo test -p inkling-cli --test command`: read/save gates, add/list/get/file behavior, narrowing by kind/space/date, pagination cursor, missing kind/space errors, archived-item exclusion, output shape, and refusal messages.
+- `cargo test -p inkling-cli triage`: triage helper validation and path/agent discovery unit coverage. A full interactive agent handoff is not automated.
+- `cargo test -p inkling-app --lib host::ai_apps` covers connector config rewrite, preservation, failure, and fallback-command behavior; `cargo test -p inkling-app --lib host::agent` covers the launch command written into that config.
+- `cargo test -p inkling-mcp`: official rmcp tool surface and permission gates.
+- `cargo test -p inkling-server`: agent service gates and local endpoint behavior.
+- `inkling-qa run`: `settings_persistence_roundtrip` proves AI & MCP preference persistence, not live endpoint availability.
+
+## Left out
+
+The QA harness does not boot the real loopback ConnectRPC or MCP HTTP endpoint. Positive `search` output quality, positive `spaces` output, and positive link capture still have limited or no dedicated CLI assertions; add focused tests when changing them. One-click app installation is host integration and must be tested in a disposable host/home-directory harness, never the user's real AI apps.

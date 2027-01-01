@@ -179,8 +179,19 @@ impl QaDriver {
     }
 
     /// Sends a real keyboard press + release event through Rune's focus & shortcut pipeline.
+    /// Translates `cmd` + single-char `Key::Text` into `Key::Command(ch)` to match Rune's OS host.
     pub fn press_key(&mut self, key: Key, mods: Mods) {
-        let ev = KeyEvent { key, mods };
+        let normalized_key = match key {
+            Key::Text(ref s) if mods.cmd && s.chars().count() == 1 => {
+                let ch = s.chars().next().expect("single char").to_ascii_lowercase();
+                Key::Command(ch)
+            }
+            other => other,
+        };
+        let ev = KeyEvent {
+            key: normalized_key,
+            mods,
+        };
         self.rt.key(ev.clone());
         let _ = self.rt.key_up(ev);
         self.settle(6);
@@ -212,10 +223,11 @@ impl QaDriver {
         self.settle(8);
     }
 
-    /// Mutates app state through Rune's dirty-tracking `update` hook and settles frames.
+    /// Mutates app state through Rune's dirty-tracking `update` hook and settles springs/frames.
     pub fn act(&mut self, f: impl FnOnce(&mut InklingApp)) {
         self.rt.update(|s, _| f(s));
-        self.settle(6);
+        self.rt.settle_all();
+        self.rt.frame(0.0);
     }
 
     /// Navigates to `route` and settles frames.
@@ -239,9 +251,10 @@ impl QaDriver {
         self.rt.a11y_json()
     }
 
-    /// Renders the **LIVE CURRENT interactive state** of `self.rt` directly into an antialiased
-    /// PNG file in-process via Rune's `CpuPainter` — works on ANY state the AI navigated, typed,
-    /// resized, or mutated into, with zero display server and zero subprocesses!
+    /// Renders the live interactive state of `self.rt` into an antialiased PNG via `CpuPainter`.
+    ///
+    /// Works on any state reached by navigation, typing, resizing, or mutation with no display
+    /// server or subprocesses.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn render_live_png(&mut self, png_out: &Path) -> Result<PathBuf, QaError> {
         self.rt.settle_all();

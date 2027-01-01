@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import type { MascotPose } from "../../../renderer/src/mascot/player.ts";
+import type { MascotPose } from "inkling-ui/mascot/player";
 import { downloadColor as d, paintColor as c } from "../tokens.stylex.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { type } from "../landing/type.ts";
@@ -46,7 +46,10 @@ export function PaintedTop({
       <div aria-hidden="true" {...stylex.props(s.art)}>
         <picture>
           {portrait ? (
-            <source media="(max-aspect-ratio: 3/4)" {...pictureSource(`${name}-portrait`, "100vh")} />
+            <source
+              media="(max-aspect-ratio: 3/4)"
+              {...pictureSource(`${name}-portrait`, "100vh")}
+            />
           ) : (
             // Without a tall crop the painting covers a tall screen by its height, so it draws
             // as wide as that height times its shape.
@@ -144,4 +147,3 @@ const s = stylex.create({
     animationDelay: ".12s",
   },
 });
-

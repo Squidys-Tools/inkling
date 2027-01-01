@@ -1,7 +1,13 @@
+use super::manifest::*;
 use super::zip_guard::*;
 use super::*;
+use crate::SyncError;
+use inkling_core::LibraryPaths;
+use inkling_db::LibraryDb;
 use inkling_protocol::SpaceColor;
 use inkling_protocol::rpc::{CreateNoteInput, CreateSpaceInput, UpdateItemInput};
+use std::fs;
+use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 #[test]
@@ -24,14 +30,15 @@ async fn exports_empty_library_and_skips_missing_asset_files_without_aborting() 
     paths.ensure_dirs().expect("dirs");
 
     let db = LibraryDb::open_in_memory().await.expect("db");
-    let empty_report = export_library(&db, &paths, empty_export.path())
+    let empty_report = export_library(&db, &paths, empty_export.path(), 0)
         .await
         .expect("empty export");
     assert_eq!(empty_report.items, 0);
     assert_eq!(empty_report.spaces, 0);
     assert_eq!(empty_report.asset_files, 0);
     assert_eq!(empty_report.skipped_assets, 0);
-    let manifest_meta = fs::metadata(empty_export.path().join("manifest.json")).expect("meta");
+    let manifest_meta =
+        fs::metadata(Path::new(&empty_report.directory).join("manifest.json")).expect("meta");
     assert_eq!(empty_report.database_bytes, manifest_meta.len());
 
     let created = db
@@ -61,7 +68,7 @@ async fn exports_empty_library_and_skips_missing_asset_files_without_aborting() 
         .await
         .expect("update item");
 
-    let report = export_library(&db, &paths, missing_export.path())
+    let report = export_library(&db, &paths, missing_export.path(), 0)
         .await
         .expect("export with missing asset");
     assert_eq!(report.items, 1);
@@ -116,13 +123,16 @@ async fn preserves_space_order_and_colors_across_export_import_round_trip() {
     assert_eq!(expected_before[1].id, second.id);
     assert_eq!(expected_before[2].id, first.id);
 
-    let exp = export_library(&src_db, &paths, export_dir.path())
+    let exp = export_library(&src_db, &paths, export_dir.path(), 0)
         .await
         .expect("export");
     assert_eq!(exp.spaces, 3);
 
+    let dst_dir = tempdir().expect("dst");
+    let dst_paths = LibraryPaths::new(dst_dir.path());
+    dst_paths.ensure_dirs().expect("dirs");
     let dst_db = LibraryDb::open_in_memory().await.expect("dst db");
-    let imp = import_library(&dst_db, export_dir.path())
+    let imp = import_library(&dst_db, &dst_paths, Path::new(&exp.directory))
         .await
         .expect("import");
     assert_eq!(imp.imported_spaces, 3);
@@ -139,7 +149,7 @@ async fn preserves_space_order_and_colors_across_export_import_round_trip() {
         .collect();
     assert_eq!(restored_summary, expected_summary);
 
-    let second_imp = import_library(&dst_db, export_dir.path())
+    let second_imp = import_library(&dst_db, &dst_paths, Path::new(&exp.directory))
         .await
         .expect("re-import");
     assert_eq!(second_imp.imported_spaces, 0);
@@ -186,17 +196,18 @@ async fn streams_manifest_bytes_accurately_and_exports_shared_asset_dir() {
         .await
         .expect("update");
 
-    let report = export_library(&db, &paths, export_dir.path())
+    let report = export_library(&db, &paths, export_dir.path(), 0)
         .await
         .expect("export");
     assert_eq!(report.asset_files, 2);
     assert_eq!(report.assets_bytes, 9 + 16);
-    let on_disk = fs::metadata(export_dir.path().join("manifest.json"))
+    let folder = PathBuf::from(&report.directory);
+    let on_disk = fs::metadata(folder.join("manifest.json"))
         .expect("manifest meta")
         .len();
     assert_eq!(report.database_bytes, on_disk);
-    assert!(export_dir.path().join("assets/shared/a.bin").exists());
-    assert!(export_dir.path().join("assets/shared/b.bin").exists());
+    assert!(folder.join("assets/shared/a.bin").exists());
+    assert!(folder.join("assets/shared/b.bin").exists());
 }
 
 #[tokio::test]
@@ -245,11 +256,14 @@ async fn import_deduplicates_duplicate_entries_within_single_manifest() {
             },
         ],
         spaces: Vec::new(),
+        ..ExportManifest::default()
     };
     let _ = write_manifest_file(export_dir.path(), &manifest).expect("write manifest");
 
+    let dst_paths = LibraryPaths::new(export_dir.path().join("restored"));
+    dst_paths.ensure_dirs().expect("dirs");
     let db = LibraryDb::open_in_memory().await.expect("db");
-    let report = import_library(&db, export_dir.path())
+    let report = import_library(&db, &dst_paths, export_dir.path())
         .await
         .expect("import");
     assert_eq!(report.imported_items, 1);
@@ -341,11 +355,17 @@ async fn enforces_zip_ratio_entry_limit_and_zip_slip_rejection_on_import() {
             favorite: 0,
         }],
         spaces: Vec::new(),
+        ..ExportManifest::default()
     };
     let _ = write_manifest_file(export_dir.path(), &malicious).expect("write");
     let db = LibraryDb::open_in_memory().await.expect("db");
     assert!(matches!(
-        import_library(&db, export_dir.path()).await,
+        import_library(
+            &db,
+            &LibraryPaths::new(export_dir.path()),
+            export_dir.path()
+        )
+        .await,
         Err(SyncError::UnsafePath(_))
     ));
 }
@@ -390,7 +410,7 @@ async fn rejects_traversal_and_escaping_symlinks_during_export_and_restore() {
         .expect("update traversal");
 
     assert!(matches!(
-        export_library(&db, &paths, export_dir.path()).await,
+        export_library(&db, &paths, export_dir.path(), 0).await,
         Err(SyncError::UnsafePath(_))
     ));
 
@@ -417,7 +437,7 @@ async fn rejects_traversal_and_escaping_symlinks_during_export_and_restore() {
             .expect("update symlink");
 
         assert!(matches!(
-            export_library(&db, &paths, export_dir.path()).await,
+            export_library(&db, &paths, export_dir.path(), 0).await,
             Err(SyncError::UnsafePath(_))
         ));
         assert!(matches!(
@@ -430,7 +450,7 @@ async fn rejects_traversal_and_escaping_symlinks_during_export_and_restore() {
             .expect("manifest symlink");
         let restore_db = LibraryDb::open_in_memory().await.expect("restore db");
         assert!(matches!(
-            import_library(&restore_db, linked_export.path()).await,
+            import_library(&restore_db, &paths, linked_export.path()).await,
             Err(SyncError::UnsafePath(_))
         ));
     }

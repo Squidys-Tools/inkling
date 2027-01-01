@@ -1,6 +1,7 @@
 use crate::DbError;
 use crate::entities::item;
-use inkling_protocol::{CardMetadata, ItemDetail, ItemRecord, LibraryCard};
+use inkling_core::display_source_label;
+use inkling_protocol::{CardMetadata, ItemDetail, ItemKind, ItemRecord, LibraryCard};
 use serde_json::{Map, Value};
 
 /// Maximum serialized byte size allowed for an item's `metadata` JSON column (2 MiB).
@@ -19,7 +20,7 @@ pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_SPACE_NAME_BYTES: usize = 128;
 
 /// Validates that a string field does not exceed `max_bytes`.
-pub(crate) fn validate_field_len(
+pub(super) fn validate_field_len(
     field: &str,
     value: &str,
     max_bytes: usize,
@@ -33,7 +34,7 @@ pub(crate) fn validate_field_len(
 }
 
 /// Serializes an item metadata JSON map and enforces [`MAX_METADATA_JSON_BYTES`] before persistence.
-pub(crate) fn serialize_bounded_metadata(meta: &Map<String, Value>) -> Result<String, DbError> {
+pub(super) fn serialize_bounded_metadata(meta: &Map<String, Value>) -> Result<String, DbError> {
     let encoded = serde_json::to_string(meta)?;
     if encoded.len() > MAX_METADATA_JSON_BYTES {
         return Err(DbError::InvalidArgument(format!(
@@ -43,14 +44,14 @@ pub(crate) fn serialize_bounded_metadata(meta: &Map<String, Value>) -> Result<St
     Ok(encoded)
 }
 
-pub(crate) fn parse_metadata(raw: &str) -> Map<String, Value> {
+pub(super) fn parse_metadata(raw: &str) -> Map<String, Value> {
     if raw.is_empty() || raw == "{}" {
         return Map::new();
     }
     serde_json::from_str::<Map<String, Value>>(raw).unwrap_or_default()
 }
 
-pub(crate) fn extract_palette(meta: &Map<String, Value>) -> Option<Vec<String>> {
+pub(super) fn extract_palette(meta: &Map<String, Value>) -> Option<Vec<String>> {
     let arr = meta.get("palette")?.as_array()?;
     let mut colors = Vec::with_capacity(arr.len());
     for value in arr {
@@ -82,7 +83,7 @@ fn take_palette(meta: &mut Map<String, Value>) -> Option<Vec<String>> {
     }
 }
 
-pub(crate) fn has_article_content(meta: &Map<String, Value>) -> bool {
+pub(super) fn has_article_content(meta: &Map<String, Value>) -> bool {
     meta.get("articleHtml")
         .and_then(Value::as_str)
         .is_some_and(|s| !s.is_empty())
@@ -103,10 +104,45 @@ fn take_card_metadata(meta: &mut Map<String, Value>) -> CardMetadata {
         reading_minutes: meta.remove("readingMinutes"),
         author: meta.remove("author"),
         book: meta.remove("book"),
+        sample: meta.remove("sample").and_then(|v| v.as_bool()),
     }
 }
 
-pub(crate) fn model_to_card(model: item::Model) -> LibraryCard {
+/// How much of a note or quote its card carries.
+const CARD_NOTE_CHARS: usize = 200;
+const CARD_QUOTE_CHARS: usize = 2_000;
+
+fn clip(text: &str, max: usize) -> Option<String> {
+    (!text.is_empty()).then(|| text.chars().take(max).collect())
+}
+
+/// The title and description a card shows. Quotes and notes keep their words in
+/// `body`, and a link saved without a title has none until its page is read.
+fn card_words(model: &item::Model) -> (Option<String>, Option<String>) {
+    let title = model.title.clone();
+    let description = model.description.clone();
+    let body = model.body.trim();
+    match ItemKind::parse_or_default(&model.kind) {
+        ItemKind::Quote => {
+            // The label says who said it, unless it only names the site it came from.
+            let site = model.source_url.as_deref().and_then(display_source_label);
+            let said_by = model
+                .source_label
+                .clone()
+                .filter(|label| Some(label) != site.as_ref());
+            (
+                title.or_else(|| clip(body, CARD_QUOTE_CHARS)),
+                description.or(said_by),
+            )
+        }
+        ItemKind::Note => (title, clip(body, CARD_NOTE_CHARS).or(description)),
+        ItemKind::Article => (title.or_else(|| model.source_label.clone()), description),
+        _ => (title, description),
+    }
+}
+
+pub(super) fn model_to_card(model: item::Model) -> LibraryCard {
+    let (title, description) = card_words(&model);
     let mut meta = parse_metadata(&model.metadata);
     let has_article = has_article_content(&meta);
     let palette = take_palette(&mut meta);
@@ -114,8 +150,8 @@ pub(crate) fn model_to_card(model: item::Model) -> LibraryCard {
     LibraryCard {
         id: model.id,
         kind: model.kind,
-        title: model.title,
-        description: model.description,
+        title,
+        description,
         source_url: model.source_url,
         source_label: model.source_label,
         local_asset_path: model.local_asset_path,
@@ -157,11 +193,11 @@ fn model_into_detail_and_flag(model: item::Model) -> (ItemDetail, bool) {
     (detail, has_article)
 }
 
-pub(crate) fn model_to_detail(model: item::Model) -> ItemDetail {
+pub(super) fn model_to_detail(model: item::Model) -> ItemDetail {
     model_into_detail_and_flag(model).0
 }
 
-pub(crate) fn model_to_record(model: item::Model) -> ItemRecord {
+pub(super) fn model_to_record(model: item::Model) -> ItemRecord {
     let (detail, has_article_content) = model_into_detail_and_flag(model);
     ItemRecord {
         detail,
@@ -169,11 +205,11 @@ pub(crate) fn model_to_record(model: item::Model) -> ItemRecord {
     }
 }
 
-pub(crate) fn encode_cursor(updated_at: i64, id: &str) -> String {
+pub(super) fn encode_cursor(updated_at: i64, id: &str) -> String {
     format!("{updated_at}:{id}")
 }
 
-pub(crate) fn decode_cursor(cursor: &str) -> Result<(i64, String), DbError> {
+pub(super) fn decode_cursor(cursor: &str) -> Result<(i64, String), DbError> {
     let Some((ts, id)) = cursor.split_once(':') else {
         return Err(DbError::InvalidArgument(format!(
             "invalid cursor `{cursor}`"

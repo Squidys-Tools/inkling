@@ -2,6 +2,7 @@
 //! and perceptual `dHash` image deduplication.
 
 pub mod fingerprint;
+pub mod near;
 pub mod palette;
 pub mod thumbnail;
 
@@ -9,8 +10,8 @@ pub use fingerprint::ImageHash;
 pub use palette::{ColorCoverage, analyze_colors, classify_rgb};
 pub use thumbnail::{
     DEFAULT_THUMBNAIL_MAX_EDGE, MAX_IMAGE_DIMENSION, MAX_IMAGE_INPUT_BYTES, MAX_IMAGE_PIXELS,
-    ThumbnailOutput, check_image_dimensions, decode_image_checked, generate_thumbnail,
-    oriented_dimensions, resize_to_thumbnail,
+    ThumbnailOutput, center_square, check_image_dimensions, decode_image_checked,
+    generate_thumbnail, oriented_dimensions, resize_to_thumbnail,
 };
 
 use inkling_protocol::LibraryError;

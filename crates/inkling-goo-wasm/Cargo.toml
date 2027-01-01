@@ -8,6 +8,10 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["wasm-exports"]
+wasm-exports = []
+
 [lints]
 workspace = true
 

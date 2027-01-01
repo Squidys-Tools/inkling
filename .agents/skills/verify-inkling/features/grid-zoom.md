@@ -1,31 +1,36 @@
 # Grid card size
 
-The library grid sizes its cards by the `Card size` choice in Settings > Appearance (`small`, `medium`, `large`), and the column count follows the grid's width: a row holds as many cards of that size as fit. Three commands step the choice: **Larger cards** (`Ctrl+=` or `Ctrl++`), **Smaller cards** (`Ctrl+-`) and **Default card size** (`Ctrl+0`, back to `medium`); Cmd on macOS, where they are also View menu items. **Ctrl+wheel** (pinch on a trackpad) steps the same way after enough travel. The choice is the same `cardSize` appearance value the segmented control edits, so it persists across restarts; an older stored `gridColumns` becomes the nearest size (3 → large, 4 → medium, 5 or 6 → small). Status: **driven** on Linux and Windows. Not driven: wheel and pinch stepping, width-only column changes and the stored-value migration, which `gridZoom.test.ts` and `appearanceModel.test.ts` cover.
+Ctrl/Cmd+- makes cards smaller, Ctrl/Cmd+= makes them larger, and Ctrl/Cmd+0 restores Balanced. Card sizes are Compact, Balanced, and Spacious, with target column widths of 210, 268, and 348 logical points. The setting persists and controls grid density together with viewport width.
 
-## Sub-features
+Ctrl/Cmd+wheel over the grid steps one size per wheel notch. A pinch accumulates fractional scale and changes one size for each quarter of magnification; the accumulator resets when the gesture ends. While a PDF is open, those same Ctrl/Cmd +/-/0 shortcuts zoom the PDF pages instead of the cards.
 
-- `grid-zoom-larger` `Ctrl+=` (or `Ctrl++`) steps to the next larger size, so fewer columns.
-- `grid-zoom-smaller` `Ctrl+-` steps to the next smaller size, so more columns.
-- `grid-zoom-reset` `Ctrl+0` returns to `medium`.
-- `grid-zoom-wheel` `Ctrl+wheel`/`Ctrl+pinch` accumulates deltas into one step at a time.
-- `grid-zoom-width` resizing the window or opening the sidebar changes the column count without changing the size.
-- `grid-zoom-ignore` an open modal dialog or an inert (covered) grid does not step.
+## User path
 
-## How to get to it (user POV)
+- Use Ctrl/Cmd+-, Ctrl/Cmd+=, Ctrl/Cmd+0 on the library grid.
+- Use Ctrl/Cmd+wheel or a pinch gesture over the grid.
+- Settings, Appearance exposes the same density as `card-size-Small`, `card-size-Medium`, and `card-size-Large` labelled Compact, Balanced, and Spacious.
 
-- On a grid view (Everything, search results, a Space or the Trash), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The card size steps between `small`, `medium` and `large`; the same value shows under Settings > Appearance > **Card size**.
+## Prove it live
 
-## Driving it through the app
+Use fixture `demo` or `stress`.
 
-Preconditions: seeded library, on `/`. The commands are answered by `Grid.tsx`, so a grid view must be mounted: an item view, a form, or an empty or error scope does not step, and neither does a covered page's grid, which is `inert`. An open modal declines every command.
+1. Inspect starting `card_size` in `qa_inspect_state`.
+2. Press Ctrl/Cmd+- twice, snapshot, and inspect smaller size and changed column layout.
+3. Press Ctrl/Cmd+= twice, snapshot, and inspect larger size.
+4. Press Ctrl/Cmd+0 and inspect the default restored.
+5. Audit each state and use `stress` when changing masonry performance or spacing.
+6. Open Settings, Appearance and click each density segment; inspect the same state changes.
 
-- **Step.** `$I command largerCards`, `$I command smallerCards`, `$I command resetCardSize`; or the keys: `$I command press key=- mod=true` (smaller), `press key== mod=true` (larger), `press key=0 mod=true` (reset). `mod` is Ctrl, Cmd on macOS. Unlike the old column zoom, the keys also work while the search field or the add tile has focus. `$I snap <name>` between steps shows the cards resizing.
-- **Read the result.** `$I command navigate 'to=/?settings=appearance'`, then `state.controls` gives `appearance-card-size` with its `value`. `$I command back` closes the sheet; send steps only after it has closed.
-- **Columns.** The count is `round((width + 12) / (target + 12))` for a target of 190, 260 or 340 px, capped so no card is narrower than 216 px, and never under one. At 1440 wide with the sidebar open, medium shows four columns and small five.
+Free-form MCP cannot send a modifier-held wheel or a pinch. Do not claim live wheel proof from plain `qa_scroll`; it scrolls the grid. Use the Runtime test below for gesture semantics.
 
-## Gotchas
+## Automated coverage
 
-- Steps clamp at `small` and `large`: a `smallerCards` at `small` changes nothing; don't read a no-change as failure.
-- Bare `+` needs Shift on a US layout, so the `Ctrl++` binding arrives as `ctrl+shift+=`; the hotkey table maps it to Larger cards. On macOS the View menu answers Cmd+= and the renderer answers Cmd++.
-- `accumulateWheel` folds wheel deltas into one step after a threshold, so a single wheel tick may do nothing by design.
-- The value lives in renderer `localStorage` (the `appearance` blob), not `app_settings`, and the whole path is DOM-level — it works in the web preview too.
+- `cargo test -p inkling-app --test pick_circle`: direct app-state proof that one wheel notch is one card size and a pinch changes size after a quarter of magnification. It is not end-to-end gesture-input proof.
+- `cargo test -p inkling-app --test pdf_pages`: Ctrl/Cmd zoom keys resize open PDF pages and fit them again.
+- `inkling-qa run`: `stress_180_cards_and_native_menus` covers dense layout.
+- `inkling-qa run`: `settings_persistence_roundtrip` covers persisted card density and other appearance preferences. It does not press the zoom shortcuts; use live proof when changing them.
+- Static `demo`, `light`, and `high-contrast-dark` scenes cover card rendering across themes.
+
+## Left out
+
+Real trackpad pinch delivery and OS wheel acceleration are host input integration. The harness proves Rune gesture semantics in the Runtime test, not physical input hardware.

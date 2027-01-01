@@ -14,12 +14,17 @@ import { NotFound } from "../layout/NotFound.tsx";
 import { shareImage, shareImageAlt } from "../layout/seo.ts";
 import { site, media } from "../landing/site.stylex.ts";
 import { stylesFor } from "../allStyles.ts";
-import { isGatedCloudPath, registerCloudPagesConsoleApi, useCloudPagesEnabled } from "../cloudGate.ts";
+import {
+  isGatedCloudPath,
+  registerCloudPagesConsoleApi,
+  useCloudPagesEnabled,
+} from "../cloudGate.ts";
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
 import lora from "@fontsource/lora/files/lora-latin-500-italic.woff2?url";
 import mono from "@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url";
 import epilogue from "../media/epilogue-latin.woff2?url";
 import epilogueExtended from "../media/epilogue-ext.woff2?url";
+import appIcon from "../../../../assets/icons/icon.png?url&no-inline";
 import { type ReactNode, Suspense } from "react";
 // Epilogue is split in two so a page loads only the letters it uses: Latin with its accents, and
 // the rarer letters, figures and symbols the face also draws.
@@ -61,8 +66,8 @@ export const Route = createRootRoute({
       ...(import.meta.env.DEV || import.meta.env.SSR
         ? [{ rel: "stylesheet", href: stylesheet }]
         : []),
-      { rel: "icon", href: "/media/inkling-mark.png" },
-      { rel: "apple-touch-icon", href: "/icon.png" },
+      { rel: "icon", href: appIcon },
+      { rel: "apple-touch-icon", href: appIcon },
       {
         rel: "preload",
         href: epilogue,

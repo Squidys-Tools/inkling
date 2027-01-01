@@ -53,10 +53,10 @@ const BOUNDARY_HTML_TAGS = new Set([
 ]);
 
 const HTML_TAG_NAME_RE = /^<+\/?([a-z][\w-]*)/iu;
-const COMMENT_AT_RE = /<!--[\s\S]*?-->/yu;
-const AUTOLINK_AT_RE = /<([a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^<>\s]*)>/yu;
-const EMAIL_AUTOLINK_AT_RE = /<([^<>\s@]+@[^<>\s@]+)>/yu;
-const TAG_START_AT_RE = /<(?:\/?[a-zA-Z]|![a-zA-Z]|\?)/yu;
+const COMMENT_AT_RE = /<!--[\s\S]*?-->/uy;
+const AUTOLINK_AT_RE = /<([a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^<>\s]*)>/uy;
+const EMAIL_AUTOLINK_AT_RE = /<([^<>\s@]+@[^<>\s@]+)>/uy;
+const TAG_START_AT_RE = /<(?:\/?[a-zA-Z]|![a-zA-Z]|\?)/uy;
 
 const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
 const UNDERSCORE_3_RE = /(___)(.*?)\1/gu;
@@ -151,7 +151,8 @@ function stripUnderscoreEmphasis(value: string, pattern: RegExp): string {
     pattern,
     (match, _marker: string, inner: string, offset: number, whole: string) => {
       const before = offset > 0 ? (whole[offset - 1] ?? "") : "";
-      const after = offset + match.length < whole.length ? (whole[offset + match.length] ?? "") : "";
+      const after =
+        offset + match.length < whole.length ? (whole[offset + match.length] ?? "") : "";
       return WORD_CHAR_RE.test(before) || WORD_CHAR_RE.test(after) ? match : inner;
     },
   );
@@ -180,23 +181,18 @@ export function markdownToPlainText(markdown: string): string {
       .replace(INLINE_CODE_RE, (_, value: string) => protect(value));
   }
   if (source.includes("[")) {
-    source = source.replace(IMAGE_OR_LINK_RE, (_, img: string | undefined, link: string | undefined) =>
-      img ?? link ?? "",
+    source = source.replace(
+      IMAGE_OR_LINK_RE,
+      (_, img: string | undefined, link: string | undefined) => img ?? link ?? "",
     );
   }
   if (source.includes("*")) {
-    source = source
-      .replace(STAR_3_RE, "$2")
-      .replace(STAR_2_RE, "$2")
-      .replace(STAR_1_RE, "$2");
+    source = source.replace(STAR_3_RE, "$2").replace(STAR_2_RE, "$2").replace(STAR_1_RE, "$2");
   }
   if (source.includes("~~")) {
     source = source.replace(STRIKE_RE, "$2");
   }
-  source = source
-    .replace(HEADING_RE, "")
-    .replace(BLOCKQUOTE_RE, "")
-    .replace(LIST_MARKER_RE, "");
+  source = source.replace(HEADING_RE, "").replace(BLOCKQUOTE_RE, "").replace(LIST_MARKER_RE, "");
   if (source.includes("<")) {
     source = stripHtmlTags(source);
   }
@@ -213,14 +209,9 @@ export function markdownToPlainText(markdown: string): string {
   if (source.includes("&")) {
     source = decodeHTMLStrict(source);
   }
-  source = source
-    .replace(WHITESPACE_COLLAPSE_RE, " ")
-    .trim()
-    .replace(SPACE_BEFORE_PUNCT_RE, "$1");
+  source = source.replace(WHITESPACE_COLLAPSE_RE, " ").trim().replace(SPACE_BEFORE_PUNCT_RE, "$1");
   if (code.length === 0) {
     return source;
   }
-  return source
-    .replace(PLACEHOLDER_RE, (_, index: string) => code[Number(index)] ?? "")
-    .trim();
+  return source.replace(PLACEHOLDER_RE, (_, index: string) => code[Number(index)] ?? "").trim();
 }

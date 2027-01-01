@@ -2,13 +2,12 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { imagetools } from "vite-imagetools";
-import { stylexPlugin } from "../renderer/stylexPlugin.ts";
+import { stylexPlugin } from "../../packages/inkling-ui/vite/stylexPlugin.ts";
 import { bomVirtual } from "./bomVirtual.ts";
-import { demoIndex } from "./demoIndex.ts";
 import { latestRelease } from "./latestRelease.ts";
 import { readFileSync } from "node:fs";
 import { parseChangelog, recentHistory } from "./recentHistory.ts";
+import { runeDemoFonts } from "./runeDemoFonts.ts";
 import { siteMedia } from "./siteMedia.ts";
 import { tunnel } from "./tunnel.ts";
 
@@ -20,24 +19,17 @@ const changelogPages = (() => {
     return [];
   }
 })();
-const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const production = process.env.SITE_PRODUCTION_URL;
 const siteUrl = production ? `https://${production}` : "";
 
 export default defineConfig(({ command }) => ({
   root: fileURLToPath(new URL(".", import.meta.url)),
-  // The renderer modules the site imports read MODE: in "production" they take a browser for a
-  // computer serving its library (`webHost.ts`) and refuse the demo's own image URLs.
-  mode: "site",
+  server: { fs: { allow: [fileURLToPath(new URL("../..", import.meta.url))] } },
   define: { "import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl) },
   plugins: [
-    // The demo seed's photos are full camera files; the cards only ever show them at column width.
-    imagetools({
-      include: /\/(?:seed-demo|preview\/site)\/[^?]+\.jpg(\?.*)?$/u,
-      defaultDirectives: () => new URLSearchParams({ w: "480", format: "webp", quality: "70" }),
-    }),
     siteMedia(),
+    runeDemoFonts(),
     bomVirtual(),
-    demoIndex(),
     latestRelease(),
     recentHistory(),
     tunnel(),
@@ -47,6 +39,7 @@ export default defineConfig(({ command }) => ({
       prerender: { enabled: true, crawlLinks: false },
       pages: [
         { path: "/" },
+        { path: "/demo" },
         { path: "/download" },
         { path: "/changelog" },
         ...changelogPages,
@@ -77,11 +70,21 @@ export default defineConfig(({ command }) => ({
           output: {
             codeSplitting: {
               groups: [
-                { name: "vendor-react", test: /react-dom|scheduler|[\\/]react[\\/@]/, priority: 40 },
+                {
+                  name: "vendor-react",
+                  test: /react-dom|scheduler|[\\/]react[\\/@]/,
+                  priority: 40,
+                },
                 { name: "vendor-tanstack", test: /tanstack/i, priority: 35, minShareCount: 1 },
                 { name: "vendor-motion", test: /gsap|lenis/i, priority: 30, minShareCount: 1 },
                 { name: "vendor-stylex", test: /stylex/i, priority: 25 },
                 { name: "site-legal", test: /apps[\\/]site[\\/]src[\\/]legal[\\/]/, priority: 22 },
+                {
+                  name: "inkling-demo-wasm",
+                  test: /inkling-wasm[\\/](?:src[\\/]demo|demo[\\/])/,
+                  priority: 21,
+                  minShareCount: 1,
+                },
                 { name: "inkling-wasm", test: /inkling-wasm/, priority: 20, minShareCount: 1 },
               ],
             },

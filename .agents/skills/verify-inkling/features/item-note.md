@@ -1,30 +1,35 @@
-# An item's own note
+# An item's margin note
 
-Every item that is not itself a note carries a **Note** field on its item view (`item/NoteField.tsx`, control `item-note`): the user's own words about the thing, saved as typed — after an 800 ms pause, on blur, and when the item closes — stored verbatim in `items.note` and indexed for search (schema v15). A note item has no such field: its words are its body, edited in [the write page](./edit-note.md). Nothing else writes the column, and the field never rewrites a user's text. Status: **driven** on Linux and Windows.
+The Inspector margin note is the person's annotation on an open non-note item. It is separate from imported notes and from the item body. Notes themselves do not show the margin-note box because their body is already the writing surface.
 
-## Sub-features
+Typing in `inspector-margin-note` marks detail state dirty, and after typing is unchanged for about 800 ms the note autosaves. The explicit `inspector-save-note-btn` and the Inspector footer Save call the same detail save path. Saving a margin note does not overwrite title or body text that background extraction wrote after the item was opened. Writing in a sample item makes it a user item so Remove samples keeps it. Margin-note text participates in workspace search.
 
-- `item-note-save` typing saves automatically: after an 800 ms idle pause, when the field blurs, and when the item view closes mid-pause — nothing is lost.
-- `item-note-search` the note is indexed for library search, so words only in the note find the item.
-- `item-note-clear` emptying the field stores an empty note (the RPC takes `""` as clearing).
-- `item-note-quiet` the library stores the words verbatim; AI never rewrites them (product rule: quiet intelligence).
+## User path
 
-## How to get to it (user POV)
+- Open an item that is not a Note, keep Inspector open, type in `inspector-margin-note`.
+- Explicit save: `inspector-save-note-btn` or `inspector-footer-save-btn`.
+- The box accepts multi-line text; Enter inserts a newline rather than submitting.
 
-- Open any saved link, image, screenshot, PDF, quote, video or file and write in **Note** (placeholder `Add a note…`). No save button — it keeps what you write as you write it.
+## Prove it live
 
-## Driving it through the app
+Use fixture `demo`.
 
-Preconditions: seeded library. Pick any active item that is not itself a note — the recipe below uses the seeded article `preview-article`. (In a combined pass the quote captured for [capture-quote](./capture-quote.md) works too; it was what the 2026-12-23 drive used.)
+1. Open a non-note item and inspect `inspector-margin-note-section`. In the interactive demo, image and file rows round-trip as notes, so do not use them for this proof.
+2. Type a unique phrase and do not press Save. In a manually driven session, let at least one second of real time pass before the next inspection; in the bundled batch runner there is no wait step, so use the Runtime test below for exact timing. Do not use `qa_advance_time` for this timer. For live coverage that does not wait, save explicitly or navigate away, then prove the resulting state/search in the next steps.
+3. Return to the grid and search the unique phrase; inspect the item is found.
+4. Reopen the item and inspect the note is still present. Persistence across process restart belongs to the Rust scenario, not this single MCP session.
+5. Click `inspector-save-note-btn` after another edit and inspect toast `Saved changes.` plus no loss of title/body.
+6. Open a Note item and inspect that the margin-note section is absent.
+7. Import a bookmark with a note and inspect `inspector-imported` remains separate from `inspector-margin-note`.
 
-- **Write.** `$I command navigate to=/item/preview-article`, `$I command click control=item-note` puts focus in the field, then `$I command type 'text=verify own note probe'`. The textarea is uncontrolled, so read the proof from the database, not the DOM.
-- **Settle.** The save lands after an 800 ms pause, or force it by blurring — `press key=Escape` blurs the field (the first Escape leaves the note, the next closes the item). Poll `$I db "SELECT note FROM items WHERE id='preview-article'"` until it reads `verify own note probe` — never a fixed sleep.
-- **Search.** Once the row carries it, `$I command search` plus `type 'text=probe'` finds the item by the note's own words (after the index write settles). `$I snap <name>`.
-- **Clear.** Select all in the field (`press key=a mod=true`) and delete; after the pause `note` reads empty.
+## Automated coverage
 
-## Gotchas
+- `cargo test -p inkling-app --test unsaved_edits`: margin-note autosave fires after typing settles, not while typing continues, and writing in a sample clears its sample marker.
+- `cargo test -p inkling-app host::tests::what_was_typed_in_an_open_item_survives_quitting` covers quit-time preservation.
+- `cargo test -p inkling-app --test item_edits`: saving only a margin note does not overwrite background-read title/body fields.
+- `inkling-qa run`: `margin_note_search_and_file_filter` proves margin-note text is searchable.
+- `inkling-qa run`: `detail_reader_editor_and_persistence` covers detail persistence.
 
-- The control is a `<textarea>`: `click` only focuses it; the text goes in through `type` as real input. There is no Save control to click — asserting on the database row is the whole proof.
-- `items.note` exists on every row since schema v14, but only non-note kinds render the field.
-- An in-flight save failing (offline library error) re-marks the draft dirty and retries on the next change; a read-back landing mid-typing never moves the caret, by design of the uncontrolled field.
-- The note is indexed for search but is not the item's `description`: it never appears on the card, only on the item view and in search's index.
+## Left out
+
+The footer save-state wording belongs to the main editor and is not a separate margin-note status. The margin note has no dedicated visible per-field `Saved` label in current source. The 800 ms inactivity autosave uses wall-clock time; `qa_advance_time` does not advance it. The bundled batch runner has no wait step, so exact pause timing is focused-test coverage unless the drive deliberately lets real time pass.

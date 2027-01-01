@@ -1,4 +1,5 @@
-use inkling_ai::{Embedder, NomicEmbedder};
+use crate::extension::ExtensionAccess;
+use inkling_ai::{Embedder, ImageEmbedder, NomicEmbedder, NomicVision};
 use inkling_core::{LibraryPaths, SlidingWindowLimiter, random_alphanumeric_token};
 use inkling_db::LibraryDb;
 use inkling_db::repo::spaces::DeletedSpaceSnapshot;
@@ -6,6 +7,7 @@ use inkling_diagnostics::DiagnosticsBuffer;
 use inkling_ocr::{OcrEngine, PaddleEngine};
 use inkling_protocol::{AgentAccess, LibraryChange, WebAccess, constant_time_eq};
 use inkling_screenshots::ScreenshotConfig;
+use inkling_screenshots::capture::ScreenCapture;
 use inkling_updater::UpdateController;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -40,6 +42,8 @@ pub struct AppState {
     pub paths: LibraryPaths,
     /// The search model, shared by searches and the background indexer.
     pub embedder: Arc<dyn Embedder>,
+    /// The picture model, for the background indexer.
+    pub pictures: Arc<dyn ImageEmbedder>,
     /// Reads the text in pictures.
     pub ocr: Arc<dyn OcrEngine>,
     pub changes: broadcast::Sender<LibraryChange>,
@@ -47,11 +51,15 @@ pub struct AppState {
     pub deleted_spaces: Arc<Mutex<HashMap<String, DeletedSpaceSnapshot>>>,
     pub pairing_token: Arc<Mutex<String>>,
     pub capture_limiter: Arc<Mutex<SlidingWindowLimiter>>,
+    /// The browser extension's own token, and the requests to get it.
+    pub extension: Arc<ExtensionAccess>,
     pub agent_access: Arc<Mutex<AgentAccess>>,
     pub web_access: Arc<Mutex<WebAccess>>,
     pub updater: Arc<UpdateController>,
     pub diagnostics: DiagnosticsBuffer,
     pub screenshots: Arc<Mutex<ScreenshotConfig>>,
+    /// Region screenshots. Only a desktop host gives it a window system.
+    pub screen: Arc<ScreenCapture>,
     pub mcp_http_url: String,
     pub allowed_hosts: Arc<Vec<String>>,
     pub shutdown: CancellationToken,
@@ -65,21 +73,33 @@ impl std::fmt::Debug for AppState {
     }
 }
 
+/// The version this build compares releases against. A nightly is built with its own
+/// (`INKLING_BUILD_VERSION`, set by the release workflow), which the workspace version
+/// would rank below every later nightly.
+fn running_version() -> &'static str {
+    option_env!("INKLING_BUILD_VERSION")
+        .filter(|version| !version.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 impl AppState {
     pub fn new(db: LibraryDb, paths: LibraryPaths) -> Self {
         let (changes, _) = broadcast::channel(CHANGE_BROADCAST_CAPACITY);
         let token = random_alphanumeric_token(32).unwrap_or_else(|_| "dev-token".to_owned());
         let staging_dir = paths.root().join(".updates");
-        let updater = Arc::new(UpdateController::new(
-            env!("CARGO_PKG_VERSION"),
-            staging_dir,
-        ));
+        let updater = Arc::new(
+            UpdateController::new(running_version(), staging_dir)
+                .with_preferences(paths.root().join("updates.json")),
+        );
         let embedder = Arc::new(NomicEmbedder::new(&paths.models_dir()));
+        let pictures = Arc::new(NomicVision::new(&paths.models_dir()));
         let ocr = Arc::new(PaddleEngine::new(&paths.models_dir()));
+        let extension = Arc::new(ExtensionAccess::open(paths.root()));
         Self {
             db,
             paths,
             embedder,
+            pictures,
             ocr,
             changes,
             watch_subscribers: Arc::new(AtomicUsize::new(0)),
@@ -89,6 +109,7 @@ impl AppState {
                 120,
                 Duration::from_secs(60),
             ))),
+            extension,
             agent_access: Arc::new(Mutex::new(AgentAccess::default())),
             web_access: Arc::new(Mutex::new(WebAccess {
                 enabled: false,
@@ -98,6 +119,7 @@ impl AppState {
             updater,
             diagnostics: DiagnosticsBuffer::default(),
             screenshots: Arc::new(Mutex::new(ScreenshotConfig::default())),
+            screen: Arc::new(ScreenCapture::default()),
             mcp_http_url: "http://127.0.0.1:41930/mcp".to_owned(),
             allowed_hosts: Arc::new(Vec::new()),
             shutdown: CancellationToken::new(),

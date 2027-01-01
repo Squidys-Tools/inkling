@@ -40,6 +40,16 @@ impl CaptureForm {
     }
 }
 
+/// What a Space is called on screen: a Regular Space is a Pile, filled by hand,
+/// and a Smart Space is a Trail, a saved search. Code and stored data keep "Space".
+#[must_use]
+pub const fn kind_name(kind: SpaceKind) -> &'static str {
+    match kind {
+        SpaceKind::Smart => "Trail",
+        SpaceKind::Regular => "Pile",
+    }
+}
+
 /// Form state for creating a new Regular or Smart Space.
 #[derive(Debug)]
 pub struct NewSpaceForm {

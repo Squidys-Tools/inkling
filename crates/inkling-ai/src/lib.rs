@@ -2,8 +2,10 @@
 //! Reciprocal Rank Fusion (RRF) for hybrid search.
 
 mod nomic;
+mod vision;
 
 pub use nomic::{NomicEmbedder, TEXT_DIMENSION, TEXT_MODEL, onnx_environment};
+pub use vision::{ImageEmbedder, NomicVision, PICTURE_EDGE, PICTURE_MODEL};
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -41,6 +43,11 @@ pub trait Embedder: Send + Sync {
     /// # Errors
     /// Returns [`AiError`] if the model is not here or fails.
     fn embed(&self, text: &str) -> Result<Vec<f32>, AiError>;
+
+    /// The picture model whose vectors this model's queries can be compared with.
+    fn picture_model(&self) -> Option<&str> {
+        None
+    }
 
     /// Embed a search query. Blocks while it computes.
     ///
@@ -186,10 +193,14 @@ pub fn l2_normalize_in_place(vec: &mut [f32]) {
     let (chunks, rem) = vec.as_chunks::<4>();
     let mut lanes = [0.0_f64; 4];
     for chunk in chunks {
-        for lane in 0..4 {
-            let vf = f64::from(chunk[lane]);
-            lanes[lane] += vf * vf;
-        }
+        let v0 = f64::from(chunk[0]);
+        let v1 = f64::from(chunk[1]);
+        let v2 = f64::from(chunk[2]);
+        let v3 = f64::from(chunk[3]);
+        lanes[0] += v0 * v0;
+        lanes[1] += v1 * v1;
+        lanes[2] += v2 * v2;
+        lanes[3] += v3 * v3;
     }
     let mut norm_sq = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
     for &v in rem {
@@ -204,8 +215,9 @@ pub fn l2_normalize_in_place(vec: &mut [f32]) {
     let inv_norm = 1.0_f64 / norm;
     for v in vec {
         #[allow(clippy::cast_possible_truncation)]
-        let scaled = (f64::from(*v) * inv_norm) as f32;
-        *v = if scaled.is_finite() { scaled } else { 0.0 };
+        {
+            *v = (f64::from(*v) * inv_norm) as f32;
+        }
     }
 }
 
@@ -237,24 +249,17 @@ pub fn dot_product(a: &[f32], b: &[f32]) -> Result<f32, AiError> {
     let (a_chunks, a_rem) = a.as_chunks::<4>();
     let (b_chunks, b_rem) = b.as_chunks::<4>();
     let mut acc = [0.0_f64; 4];
-    let mut finite_check = [0.0_f64; 4];
     for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
-        for lane in 0..4 {
-            let xf = f64::from(ac[lane]);
-            let yf = f64::from(bc[lane]);
-            acc[lane] += xf * yf;
-            finite_check[lane] += xf * xf + yf * yf;
-        }
+        acc[0] += f64::from(ac[0]) * f64::from(bc[0]);
+        acc[1] += f64::from(ac[1]) * f64::from(bc[1]);
+        acc[2] += f64::from(ac[2]) * f64::from(bc[2]);
+        acc[3] += f64::from(ac[3]) * f64::from(bc[3]);
     }
     let mut sum = (acc[0] + acc[1]) + (acc[2] + acc[3]);
-    let mut check = (finite_check[0] + finite_check[1]) + (finite_check[2] + finite_check[3]);
     for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
-        let xf = f64::from(x);
-        let yf = f64::from(y);
-        sum += xf * yf;
-        check += xf * xf + yf * yf;
+        sum += f64::from(x) * f64::from(y);
     }
-    if !sum.is_finite() || !check.is_finite() {
+    if !sum.is_finite() {
         return Ok(0.0);
     }
     #[allow(clippy::cast_possible_truncation)]

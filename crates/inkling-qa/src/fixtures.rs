@@ -1,6 +1,8 @@
 //! Isolated SQLite library fixtures (`empty`, `demo`, `stress`, `fault`) backed by real `inkling-db`.
 
-use inkling_app::backend::{arc_sqlite_sink, demo_library_store, snapshot_from_db};
+use inkling_app::backend::{
+    apply_saved_preferences, arc_sqlite_sink, demo_library_store, snapshot_from_db,
+};
 use inkling_app::state::InklingApp;
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
@@ -82,29 +84,36 @@ impl QaWorkspace {
     /// Loads a fresh [`InklingApp`] from this workspace's SQLite database and attaches a live
     /// [`inkling_app::backend::SqlitePersistenceSink`] so UI mutations write through to SQLite.
     pub async fn load_app(&self, rt_handle: tokio::runtime::Handle) -> Result<InklingApp, String> {
-        let mut app = InklingApp::new_empty();
-        app.library = snapshot_from_db(&self.db).await?;
-        if self.kind == FixtureKind::Demo || self.kind == FixtureKind::Fault {
-            // Attach rich editorial markdown article body for the seeded article card.
-            let demo = demo_library_store();
-            if let Some(first_article) = app
-                .library
-                .cards
-                .iter()
-                .find(|c| ItemKind::parse_or_default(&c.kind) == ItemKind::Article && !c.archived)
-                .map(|c| c.id.clone())
-                && let Some(md) = demo.articles.get("demo-article-1")
-            {
-                app.library.articles.insert(first_article, md.clone());
+        // The app state is large, so this future is kept on the heap rather than in each caller's.
+        Box::pin(async move {
+            let mut app = InklingApp::new_empty();
+            app.library = snapshot_from_db(&self.db).await?;
+            apply_saved_preferences(&self.db, &mut app.settings, &mut app.library).await;
+            if self.kind == FixtureKind::Demo || self.kind == FixtureKind::Fault {
+                // Attach rich editorial markdown article body for the seeded article card.
+                let demo = demo_library_store();
+                if let Some(first_article) = app
+                    .library
+                    .cards
+                    .iter()
+                    .find(|c| {
+                        ItemKind::parse_or_default(&c.kind) == ItemKind::Article && !c.archived
+                    })
+                    .map(|c| c.id.clone())
+                    && let Some(md) = demo.articles.get("demo-article-1")
+                {
+                    app.library.articles.insert(first_article, md.clone());
+                }
             }
-        }
-        if self.kind == FixtureKind::Fault {
-            app.library.error_banner =
-                Some("Background capture service unavailable (simulated QA fault).".to_owned());
-            app.sync_mascot_mood();
-        }
-        app.set_persistence(arc_sqlite_sink(self.db.clone(), rt_handle));
-        Ok(app)
+            if self.kind == FixtureKind::Fault {
+                app.library.error_banner =
+                    Some("Background capture service unavailable (simulated QA fault).".to_owned());
+                app.sync_mascot_mood();
+            }
+            app.set_persistence(arc_sqlite_sink(self.db.clone(), &rt_handle));
+            Ok(app)
+        })
+        .await
     }
 }
 

@@ -130,6 +130,75 @@ async fn an_added_picture_is_an_image_card_with_a_thumbnail_and_its_words() {
     assert_eq!(found.len(), 1);
 }
 
+fn epub_with_cover(cover: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    let mut add = |name: &str, bytes: &[u8]| {
+        zip.start_file(name, options).expect("start");
+        zip.write_all(bytes).expect("write");
+    };
+    add("mimetype", b"application/epub+zip");
+    add(
+        "META-INF/container.xml",
+        br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+            <rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+        </container>"#,
+    );
+    add(
+        "content.opf",
+        br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+            <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:title>The Quiet Coast</dc:title>
+                <dc:creator>Ines Halvorsen</dc:creator>
+            </metadata>
+            <manifest>
+                <item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/>
+                <item id="one" href="one.xhtml" media-type="application/xhtml+xml"/>
+            </manifest>
+            <spine><itemref idref="one"/></spine>
+        </package>"#,
+    );
+    add("cover.png", cover);
+    add(
+        "one.xhtml",
+        b"<html><body><p>Tide tables.</p></body></html>",
+    );
+    zip.finish().expect("finish").into_inner()
+}
+
+#[tokio::test]
+async fn an_added_book_keeps_its_cover_and_is_found_by_its_author() {
+    let library = library().await;
+    let saved = save_file(
+        &library.db,
+        &library.paths,
+        NewFile {
+            name: "coast.epub",
+            bytes: &epub_with_cover(&png(400, 600)),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("save");
+
+    library.drain().await;
+    let item = library.item(&saved.detail.id).await;
+    let cover = item.detail.thumbnail_path.expect("cover");
+    library
+        .paths
+        .resolve_existing_asset(&cover)
+        .expect("written");
+    assert_eq!(item.detail.metadata["mediaWidth"], 400);
+    assert_eq!(item.detail.metadata["mediaHeight"], 600);
+    let found = library
+        .db
+        .search_text("halvorsen", 10, false)
+        .await
+        .expect("search");
+    assert_eq!(found.len(), 1);
+}
+
 #[tokio::test]
 async fn kinds_follow_the_file_and_an_upload_cannot_replace_its_thumbnail() {
     let library = library().await;
@@ -145,7 +214,8 @@ async fn kinds_follow_the_file_and_an_upload_cannot_replace_its_thumbnail() {
             &library.paths,
             NewFile {
                 name,
-                bytes: b"bytes",
+                // Different bytes each, or they would be one file saved again.
+                bytes: name.as_bytes(),
                 ..Default::default()
             },
         )

@@ -1,6 +1,14 @@
-use super::sanitize::McpCardSummary;
+use super::sanitize::*;
+use super::server::{SETTING_AGENT_READ, SETTING_AGENT_SAVE};
 use super::*;
+use crate::params::*;
+use inkling_ai::Embedder;
+use inkling_core::LibraryPaths;
+use inkling_db::LibraryDb;
+use inkling_protocol::rpc::CreateNoteInput;
+use rmcp::handler::server::wrapper::Parameters;
 use serde_json::Value;
+use std::sync::Arc;
 
 fn no_model() -> Arc<dyn Embedder> {
     Arc::new(inkling_ai::NomicEmbedder::new(std::path::Path::new(
@@ -96,7 +104,7 @@ async fn search_returns_empty_for_whitespace_query_and_clamps_oversized_limit() 
         .search(Parameters(SearchParams {
             query: "   \t\n ".to_owned(),
             limit: Some(0),
-            kind: None,
+            narrow: Narrow::default(),
         }))
         .await
         .expect("blank search");
@@ -110,7 +118,7 @@ async fn search_returns_empty_for_whitespace_query_and_clamps_oversized_limit() 
         .search(Parameters(SearchParams {
             query: "Rust".to_owned(),
             limit: Some(999),
-            kind: None,
+            narrow: Narrow::default(),
         }))
         .await
         .expect("valid search");
@@ -131,7 +139,7 @@ async fn enforces_agent_read_and_save_gates_independently_across_tools() {
 
     // Both gates are off by default.
     let read_err = server.list_spaces().await.expect_err("read denied");
-    assert!(format!("{read_err:?}").contains("turned off in Settings"));
+    assert!(format!("{read_err:?}").contains("access is turned off"));
     let save_err = server
         .save_note(Parameters(SaveNoteParams {
             title: Some("Blocked".to_owned()),
@@ -139,7 +147,7 @@ async fn enforces_agent_read_and_save_gates_independently_across_tools() {
         }))
         .await
         .expect_err("save denied");
-    assert!(format!("{save_err:?}").contains("turned off in Settings"));
+    assert!(format!("{save_err:?}").contains("access is turned off"));
 
     // Enable read only (including trimmed/case-insensitive setting values): reads work, saves stay blocked.
     db.set_setting(SETTING_AGENT_READ, " TRUE ")
@@ -151,6 +159,7 @@ async fn enforces_agent_read_and_save_gates_independently_across_tools() {
             .list(Parameters(ListParams {
                 cursor: None,
                 limit: Some(10),
+                narrow: Narrow::default(),
             }))
             .await
             .is_ok()

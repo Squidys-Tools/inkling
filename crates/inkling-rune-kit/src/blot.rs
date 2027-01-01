@@ -2,19 +2,42 @@
 //! `inkling_mascot_wasm::figure::FigureEngine` into `rune::Shape`.
 
 use std::f64::consts::TAU;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use inkling_mascot_wasm::figure::{
     FIGURE_FRAME_FLOATS, FIGURE_SAMPLES, FigureEngine, FigureExpressionId, FigureStateId,
 };
-use rune::{Color, El, Shape, canvas};
+use rune::{Color, El, LiveShape, Shape, canvas, canvas_live};
 
 use crate::palette::InklingTokens;
 
-/// Coordinate space half-extent matching `apps/renderer/src/mascot/figure/model.ts`.
+/// Coordinate space half-extent matching `inkling_mascot_wasm::figure` model space.
 const VIEW_HALF: f32 = 112.0;
 const VIEW_SIZE: f32 = VIEW_HALF * 2.0;
 const CAPSULE_SEGMENTS: usize = 20;
 const DISC_SEGMENTS: usize = 24;
+
+static CAPSULE_UNIT_CIRCLE: LazyLock<[(f32, f32, f32, f32); CAPSULE_SEGMENTS]> =
+    LazyLock::new(|| {
+        std::array::from_fn(|idx| {
+            #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+            let angle = (idx as f64 / CAPSULE_SEGMENTS as f64) * TAU;
+            let (sa, ca) = angle.sin_cos();
+            #[allow(clippy::cast_possible_truncation)]
+            (sa as f32, ca as f32, sa.signum() as f32, ca.signum() as f32)
+        })
+    });
+
+static DISC_UNIT_CIRCLE: LazyLock<[(f32, f32); DISC_SEGMENTS]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        #[allow(clippy::cast_precision_loss)]
+        let a = (i as f64 / DISC_SEGMENTS as f64) * TAU;
+        let (sa, ca) = a.sin_cos();
+        #[allow(clippy::cast_possible_truncation)]
+        (sa as f32, ca as f32)
+    })
+});
 
 /// Paint tone for a Blot mascot instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -40,34 +63,34 @@ fn capsule_polygon(
     offset_y: f32,
     scale: f32,
 ) -> Vec<[f32; 2]> {
-    let hw = (width * 0.5).max(0.5);
-    let hh = (height * 0.5).max(0.5);
+    let hw = (width as f32 * 0.5).max(0.5);
+    let hh = (height as f32 * 0.5).max(0.5);
     let radius = hw.min(hh);
+    let dx = hw - radius;
+    let dy = hh - radius;
+    let m0 = matrix[0] as f32 * scale;
+    let m1 = matrix[1] as f32 * scale;
+    let m2 = matrix[2] as f32 * scale;
+    let m3 = matrix[3] as f32 * scale;
+    let tx = (matrix[4] as f32 + offset_x) * scale;
+    let ty = (matrix[5] as f32 + offset_y) * scale;
     let mut pts = Vec::with_capacity(CAPSULE_SEGMENTS);
-    for idx in 0..CAPSULE_SEGMENTS {
-        #[allow(clippy::cast_precision_loss)]
-        let angle = (idx as f64 / CAPSULE_SEGMENTS as f64) * TAU;
-        let (sa, ca) = angle.sin_cos();
-        let px = ca.signum() * (hw - radius) + radius * ca;
-        let py = sa.signum() * (hh - radius) + radius * sa;
-        let gx = matrix[0] * px + matrix[2] * py + matrix[4];
-        let gy = matrix[1] * px + matrix[3] * py + matrix[5];
-        pts.push([
-            (gx as f32 + offset_x) * scale,
-            (gy as f32 + offset_y) * scale,
-        ]);
+    for &(sa, ca, sign_s, sign_c) in CAPSULE_UNIT_CIRCLE.iter() {
+        let px = sign_c * dx + radius * ca;
+        let py = sign_s * dy + radius * sa;
+        pts.push([m0 * px + m2 * py + tx, m1 * px + m3 * py + ty]);
     }
     pts
 }
 
 #[allow(clippy::cast_possible_truncation)]
 fn disc_polygon(cx: f64, cy: f64, r: f64) -> Vec<[f32; 2]> {
+    let origin_x = cx as f32 + VIEW_HALF;
+    let origin_y = cy as f32 + VIEW_HALF;
+    let rf = r as f32;
     let mut pts = Vec::with_capacity(DISC_SEGMENTS);
-    for i in 0..DISC_SEGMENTS {
-        #[allow(clippy::cast_precision_loss)]
-        let a = (i as f64 / DISC_SEGMENTS as f64) * TAU;
-        let (sa, ca) = a.sin_cos();
-        pts.push(to_view(cx + r * ca, cy + r * sa));
+    for &(sa, ca) in DISC_UNIT_CIRCLE.iter() {
+        pts.push([origin_x + rf * ca, origin_y + rf * sa]);
     }
     pts
 }
@@ -106,7 +129,25 @@ pub fn blot_shape(
         .fill(body_pts, body_color);
 
     let eye_base = FIGURE_SAMPLES * 2;
-    #[allow(clippy::cast_sign_loss)]
+    shape = draw_blot_eyes(shape, &buf, eye_base, eye_color);
+
+    let disc_base = eye_base + 1 + 2 * 13;
+    draw_blot_discs(
+        shape,
+        &buf,
+        disc_base,
+        eye_color,
+        tokens.mascot.notification,
+    )
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn draw_blot_eyes(
+    mut shape: Shape,
+    buf: &[f64; FIGURE_FRAME_FLOATS],
+    eye_base: usize,
+    eye_color: Color,
+) -> Shape {
     let eye_count = (buf[eye_base].max(0.0).round() as usize).min(2);
     for i in 0..eye_count {
         let s = eye_base + 1 + i * 13;
@@ -130,21 +171,28 @@ pub fn blot_shape(
         };
         shape = shape.fill(capsule_polygon(m, w, h, VIEW_HALF, VIEW_HALF, 1.0), color);
     }
+    shape
+}
 
-    let disc_base = eye_base + 1 + 2 * 13;
+fn draw_blot_discs(
+    mut shape: Shape,
+    buf: &[f64; FIGURE_FRAME_FLOATS],
+    disc_base: usize,
+    eye_color: Color,
+    notification_color: Color,
+) -> Shape {
     if buf[disc_base + 4] > 0.5 {
-        let nx = buf[disc_base + 5];
-        let ny = buf[disc_base + 6];
-        let nr = buf[disc_base + 7];
-        shape = shape.fill(disc_polygon(nx, ny, nr), eye_color);
+        shape = shape.fill(
+            disc_polygon(buf[disc_base + 5], buf[disc_base + 6], buf[disc_base + 7]),
+            eye_color,
+        );
     }
     if buf[disc_base] > 0.5 {
-        let x = buf[disc_base + 1];
-        let y = buf[disc_base + 2];
-        let r = buf[disc_base + 3];
-        shape = shape.fill(disc_polygon(x, y, r), tokens.mascot.notification);
+        shape = shape.fill(
+            disc_polygon(buf[disc_base + 1], buf[disc_base + 2], buf[disc_base + 3]),
+            notification_color,
+        );
     }
-
     shape
 }
 
@@ -176,27 +224,21 @@ pub fn blot_static_el(
     blot_figure_el(&engine, now_secs, size, tokens, tone)
 }
 
-/// Renders only Blot's live eyes cropped tightly for the floating Search bar while focused.
+/// Only Blot's eyes, cropped tightly for the search bar.
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
-pub fn blot_eyes_el(
-    engine: &FigureEngine,
-    now_secs: f64,
-    width: f32,
-    tokens: &InklingTokens,
-) -> El {
-    let height = (width * 0.68).max(10.0);
+fn blot_eyes_shape(engine: &FigureEngine, now_secs: f64, tokens: &InklingTokens) -> Shape {
     let mut buf = [0.0_f64; FIGURE_FRAME_FLOATS];
     let written = engine.sample_into_slice(now_secs, &mut buf);
     if written != FIGURE_FRAME_FLOATS {
-        return canvas(Shape::new().view_box(120.0, 82.0)).size(width, height);
+        return Shape::new().view_box(120.0, 82.0);
     }
 
     let eye_base = FIGURE_SAMPLES * 2;
     #[allow(clippy::cast_sign_loss)]
     let eye_count = (buf[eye_base].max(0.0).round() as usize).min(2);
     if eye_count == 0 {
-        return canvas(Shape::new().view_box(120.0, 82.0)).size(width, height);
+        return Shape::new().view_box(120.0, 82.0);
     }
 
     let mut min_x = f64::INFINITY;
@@ -237,7 +279,91 @@ pub fn blot_eyes_el(
         shape = shape.fill(capsule_polygon(m, w, h, 60.0, 41.0, 1.0), color);
     }
 
-    canvas(shape).size(width, height).label("Blot eyes")
+    shape
+}
+
+/// The blot as it is on screen. Its shapes repaint on their own, so a moving blot rebuilds
+/// no view.
+pub struct BlotLive {
+    figure: LiveShape,
+    eyes: LiveShape,
+    /// The colours last drawn with, to draw the next frame in.
+    tokens: Mutex<Option<InklingTokens>>,
+    still: AtomicBool,
+}
+
+impl Default for BlotLive {
+    fn default() -> Self {
+        Self {
+            figure: LiveShape::new(Shape::new()),
+            eyes: LiveShape::new(Shape::new()),
+            tokens: Mutex::new(None),
+            still: AtomicBool::new(false),
+        }
+    }
+}
+
+impl std::fmt::Debug for BlotLive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BlotLive").finish_non_exhaustive()
+    }
+}
+
+impl BlotLive {
+    /// The whole blot, `size` points square.
+    #[must_use]
+    pub fn figure_el(
+        &self,
+        engine: &FigureEngine,
+        now_secs: f64,
+        size: f32,
+        tokens: &InklingTokens,
+    ) -> El {
+        self.paint(engine, now_secs, tokens);
+        canvas_live(&self.figure)
+            .size(size, size)
+            .label("Blot mascot")
+    }
+
+    /// The blot's eyes, `width` points across.
+    #[must_use]
+    pub fn eyes_el(
+        &self,
+        engine: &FigureEngine,
+        now_secs: f64,
+        width: f32,
+        tokens: &InklingTokens,
+    ) -> El {
+        self.paint(engine, now_secs, tokens);
+        canvas_live(&self.eyes)
+            .size(width, (width * 0.68).max(10.0))
+            .label("Blot eyes")
+    }
+
+    /// Moves what is on screen to `now_secs`.
+    pub fn advance(&self, engine: &FigureEngine, now_secs: f64) {
+        let tokens = *self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(tokens) = tokens {
+            self.paint(engine, now_secs, &tokens);
+        }
+    }
+
+    /// Whether the person asked for less motion, in inkling or in the system.
+    pub fn set_still(&self, still: bool) {
+        self.still.store(still, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn still(&self) -> bool {
+        self.still.load(Ordering::Relaxed)
+    }
+
+    fn paint(&self, engine: &FigureEngine, now_secs: f64, tokens: &InklingTokens) {
+        *self.tokens.lock().unwrap_or_else(PoisonError::into_inner) = Some(*tokens);
+        self.figure
+            .set(blot_shape(engine, now_secs, tokens, BlotTone::Theme));
+        self.eyes.set(blot_eyes_shape(engine, now_secs, tokens));
+    }
 }
 
 #[cfg(test)]

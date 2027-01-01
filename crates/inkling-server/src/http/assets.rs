@@ -182,33 +182,51 @@ pub const MAX_ASSET_KEY_BYTES: usize = 1024;
 /// Rejects malformed, path-traversing, percent-encoded traversal, drive-qualified,
 /// backslash, or control-character asset keys before any filesystem lookup occurs.
 pub fn validate_asset_key(rel_path: &str) -> Result<(), &'static str> {
-    if rel_path.is_empty() || rel_path.len() > MAX_ASSET_KEY_BYTES {
+    let bytes = rel_path.as_bytes();
+    let len = bytes.len();
+    if len == 0 || len > MAX_ASSET_KEY_BYTES {
         return Err("asset key length out of bounds");
     }
-    if rel_path.starts_with('/') || rel_path.ends_with('/') {
+    if bytes[0] == b'/' || bytes[len - 1] == b'/' {
         return Err("asset key must not have leading or trailing slash");
     }
-    if rel_path
-        .bytes()
-        .any(|b| b < 0x20 || b == 0x7f || b == b'\\')
-    {
-        return Err("asset key contains control character or backslash");
-    }
-    let lower = rel_path.to_ascii_lowercase();
-    if lower.contains("%2e")
-        || lower.contains("%2f")
-        || lower.contains("%5c")
-        || lower.contains("%00")
-    {
-        return Err("asset key contains encoded traversal or null sequence");
-    }
-    for segment in rel_path.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." {
-            return Err("asset key contains invalid path segment");
+
+    let mut seg_start = 0_usize;
+    let mut i = 0_usize;
+    while i < len {
+        let b = bytes[i];
+        if b < 0x20 || b == 0x7f || b == b'\\' {
+            return Err("asset key contains control character or backslash");
         }
-        if segment.as_bytes().get(1) == Some(&b':') && segment.as_bytes()[0].is_ascii_alphabetic() {
-            return Err("asset key contains drive prefix");
+        if b == b'%' && i + 2 < len {
+            let h1 = bytes[i + 1];
+            let h2 = bytes[i + 2].to_ascii_lowercase();
+            let forbidden = (h1 == b'2' && matches!(h2, b'e' | b'f'))
+                || (h1 == b'5' && h2 == b'c')
+                || (h1 == b'0' && h2 == b'0');
+            if forbidden {
+                return Err("asset key contains encoded traversal or null sequence");
+            }
         }
+        if b == b'/' {
+            validate_asset_segment(&bytes[seg_start..i])?;
+            seg_start = i + 1;
+        }
+        i += 1;
+    }
+    validate_asset_segment(&bytes[seg_start..len])
+}
+
+#[inline]
+const fn validate_asset_segment(seg: &[u8]) -> Result<(), &'static str> {
+    if seg.is_empty()
+        || (seg.len() == 1 && seg[0] == b'.')
+        || (seg.len() == 2 && seg[0] == b'.' && seg[1] == b'.')
+    {
+        return Err("asset key contains invalid path segment");
+    }
+    if seg.len() >= 2 && seg[1] == b':' && seg[0].is_ascii_alphabetic() {
+        return Err("asset key contains drive prefix");
     }
     Ok(())
 }
@@ -282,63 +300,104 @@ pub(super) async fn serve_asset(
     }
 
     let content_type = guess_content_type(&resolved);
-    if let Some(range_header) = req_headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
-        match parse_single_byte_range(range_header, total_len) {
-            ByteRangeResult::Unsatisfiable => {
-                let mut response = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
-                let headers = response.headers_mut();
-                headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-                if let Ok(val) =
-                    HeaderValue::from_str(&format_unsatisfiable_content_range(total_len))
-                {
-                    headers.insert(header::CONTENT_RANGE, val);
-                }
-                apply_security_and_cache_headers(headers, cache_control, etag_value);
-                return response;
-            }
-            ByteRangeResult::Satisfiable {
-                start,
-                end_inclusive,
-            } => {
-                let Ok(slice) = read_byte_range(&resolved, start, end_inclusive).await else {
-                    return StatusCode::NOT_FOUND.into_response();
-                };
-                let slice_len = slice.len();
-                let mut response = (StatusCode::PARTIAL_CONTENT, slice).into_response();
-                let headers = response.headers_mut();
-                headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-                headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-                if let Ok(val) = HeaderValue::from_str(&slice_len.to_string()) {
-                    headers.insert(header::CONTENT_LENGTH, val);
-                }
-                if let Ok(val) =
-                    HeaderValue::from_str(&format_content_range(start, end_inclusive, total_len))
-                {
-                    headers.insert(header::CONTENT_RANGE, val);
-                }
-                apply_security_and_cache_headers(headers, cache_control, etag_value);
-                apply_active_asset_hardening(headers, content_type, &resolved);
-                return response;
-            }
-            ByteRangeResult::Ignore => {}
-        }
+    if let Some(range_header) = req_headers.get(header::RANGE).and_then(|v| v.to_str().ok())
+        && let Some(range_resp) = serve_byte_range_response(
+            &resolved,
+            range_header,
+            total_len,
+            content_type,
+            cache_control,
+            etag_value.clone(),
+        )
+        .await
+    {
+        return range_resp;
     }
 
     let Ok(bytes) = tokio::fs::read(&resolved).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
 
-    let mut response = (StatusCode::OK, bytes).into_response();
+    build_asset_response(
+        StatusCode::OK,
+        bytes,
+        content_type,
+        cache_control,
+        etag_value,
+        &resolved,
+    )
+}
+
+async fn serve_byte_range_response(
+    resolved: &std::path::Path,
+    range_header: &str,
+    total_len: u64,
+    content_type: &'static str,
+    cache_control: &'static str,
+    etag_value: Option<HeaderValue>,
+) -> Option<Response> {
+    match parse_single_byte_range(range_header, total_len) {
+        ByteRangeResult::Unsatisfiable => {
+            let mut response = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+            let headers = response.headers_mut();
+            headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+            if let Ok(val) = HeaderValue::from_str(&format_unsatisfiable_content_range(total_len)) {
+                headers.insert(header::CONTENT_RANGE, val);
+            }
+            apply_security_and_cache_headers(headers, cache_control, etag_value);
+            Some(response)
+        }
+        ByteRangeResult::Satisfiable {
+            start,
+            end_inclusive,
+        } => {
+            let Ok(slice) = read_byte_range(resolved, start, end_inclusive).await else {
+                return Some(StatusCode::NOT_FOUND.into_response());
+            };
+            let slice_len = slice.len();
+            let mut response = build_asset_response(
+                StatusCode::PARTIAL_CONTENT,
+                slice,
+                content_type,
+                cache_control,
+                etag_value,
+                resolved,
+            );
+            let headers = response.headers_mut();
+            if let Ok(val) = HeaderValue::from_str(&slice_len.to_string()) {
+                headers.insert(header::CONTENT_LENGTH, val);
+            }
+            if let Ok(val) =
+                HeaderValue::from_str(&format_content_range(start, end_inclusive, total_len))
+            {
+                headers.insert(header::CONTENT_RANGE, val);
+            }
+            Some(response)
+        }
+        ByteRangeResult::Ignore => None,
+    }
+}
+
+fn build_asset_response(
+    status: StatusCode,
+    bytes: Vec<u8>,
+    content_type: &'static str,
+    cache_control: &'static str,
+    etag_value: Option<HeaderValue>,
+    resolved: &std::path::Path,
+) -> Response {
+    let mut response = (status, bytes).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     apply_security_and_cache_headers(headers, cache_control, etag_value);
-    apply_active_asset_hardening(headers, content_type, &resolved);
+    apply_active_asset_hardening(headers, content_type, resolved);
     response
 }
 
-/// Returns `true` for active content types (HTML, XHTML, SVG, XML, JS) that could execute
-/// scripts if rendered inline in a browser context.
+/// Returns `true` for active content types that could execute scripts if rendered inline.
+///
+/// Covers HTML, XHTML, SVG, XML, and JavaScript media types.
 #[must_use]
 pub fn is_active_content_type(content_type: &str) -> bool {
     matches!(
