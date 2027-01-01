@@ -33,7 +33,6 @@ const columns: { title: string; entries: Entry[] }[] = [
     title: "Resources",
     entries: [
       { label: "Security", href: "/security" },
-      { label: "Meet the blot", href: "/about" },
       { label: "GitHub", href: repository, external: true },
       { label: "Report a bug", href: `${repository}/issues/new/choose`, external: true },
     ],

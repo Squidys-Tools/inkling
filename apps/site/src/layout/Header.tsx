@@ -50,7 +50,6 @@ const links: Record<Group, Entry[]> = {
   Resources: [
     { name: "What’s new", href: "/changelog" },
     { name: "Security", href: "/security" },
-    { name: "Meet the blot", href: "/about" },
     { name: "Legal", href: "/legal" },
     { name: "GitHub", href: repository, external: true },
     { name: "Report a bug", href: `${repository}/issues/new/choose`, external: true },

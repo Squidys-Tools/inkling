@@ -43,7 +43,6 @@ export default defineConfig(({ command }) => ({
         { path: "/download" },
         { path: "/changelog" },
         ...changelogPages,
-        { path: "/about" },
         { path: "/cloud", sitemap: { exclude: true } },
         { path: "/pricing", sitemap: { exclude: true } },
         { path: "/security", sitemap: { exclude: true } },
