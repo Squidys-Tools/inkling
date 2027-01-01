@@ -1,9 +1,10 @@
-//! Centralized workspace automation, packaging, version management, WASM builds,
-//! Cloudflare Workers marketing site deployment, and native Linux screenshot generation.
+//! Centralized workspace automation, packaging, release management, version management,
+//! WASM builds, Cloudflare Workers marketing site deployment, and native Linux screenshots.
 
 #![forbid(unsafe_code)]
 
 mod package;
+mod release;
 mod site_deploy;
 mod site_shots;
 mod version;
@@ -48,6 +49,11 @@ enum Command {
         /// Output directory (defaults to dist/packages/<platform>).
         #[arg(long, env = "OUT_DIR")]
         out_dir: Option<PathBuf>,
+    },
+    /// Release planning, GitHub Release asset sync, metadata generation, and Homebrew updates.
+    Release {
+        #[command(subcommand)]
+        action: release::ReleaseCommand,
     },
     /// Deploy the prebuilt marketing site to Cloudflare Workers (preview or production).
     SiteDeploy {
@@ -138,6 +144,7 @@ fn run(cli: Cli) -> Result<(), TaskError> {
         Command::Package { platform, out_dir } => {
             package::build_packages(&root, platform, out_dir.as_deref())
         }
+        Command::Release { action } => release::run(&root, action),
         Command::SiteDeploy { target } => site_deploy::run(&root, target),
         Command::SiteShots {
             app_bin,
