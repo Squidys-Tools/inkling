@@ -161,6 +161,7 @@ pub(crate) enum BranchAction {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub(crate) struct ReleasePlan {
+    pub(crate) skip: bool,
     pub(crate) mode: String,
     pub(crate) channel: String,
     pub(crate) tag: String,
@@ -189,6 +190,7 @@ impl ReleasePlan {
                 ),
             };
         vec![
+            ("skip", bool_str(self.skip)),
             ("mode", self.mode.clone()),
             ("channel", self.channel.clone()),
             ("tag", self.tag.clone()),
@@ -218,6 +220,7 @@ pub(crate) struct PlanInput<'a> {
     pub(crate) sha: &'a str,
     pub(crate) current_version: &'a str,
     pub(crate) existing_tags: &'a HashSet<String>,
+    pub(crate) head_tags: &'a HashSet<String>,
     pub(crate) run_number: &'a str,
     pub(crate) mode: &'a str,
     pub(crate) bump: &'a str,
@@ -265,6 +268,13 @@ pub(crate) fn resolve_plan(input: &PlanInput<'_>) -> Result<ReleasePlan, TaskErr
         return resolve_tag_push(input, current_clean);
     }
 
+    if input.event_name == "push"
+        && input.ref_type == "branch"
+        && input.ref_name.starts_with(RELEASE_BRANCH_PREFIX)
+    {
+        return resolve_release_branch_push(input, &current_ver, current_clean);
+    }
+
     let is_nightly = input.event_name == "schedule"
         || (input.event_name == "workflow_dispatch"
             && (input.mode.is_empty() || input.mode == "nightly"));
@@ -280,6 +290,68 @@ pub(crate) fn resolve_plan(input: &PlanInput<'_>) -> Result<ReleasePlan, TaskErr
         "unsupported release trigger combination: event={:?}, mode={:?}, ref={:?}",
         input.event_name, input.mode, input.ref_name
     )))
+}
+
+fn resolve_release_branch_push(
+    input: &PlanInput<'_>,
+    current_ver: &SemVer,
+    current_clean: &str,
+) -> Result<ReleasePlan, TaskError> {
+    // Creating a release-v* branch at an already-tagged commit is a no-op.
+    let already_tagged = input
+        .head_tags
+        .iter()
+        .any(|tag| tag.starts_with('v') && !tag.contains("-nightly."));
+    if already_tagged {
+        return Ok(ReleasePlan {
+            skip: true,
+            mode: "backport-skip".to_owned(),
+            channel: "stable".to_owned(),
+            tag: String::new(),
+            base_version: current_clean.to_owned(),
+            build_version: current_clean.to_owned(),
+            prerelease: false,
+            release_sha: input.sha.to_owned(),
+            branch_action: BranchAction::None,
+        });
+    }
+
+    // Automatically pick the next patch version in this MAJOR.MINOR line.
+    let highest_patch = input
+        .existing_tags
+        .iter()
+        .filter(|tag| tag.starts_with('v'))
+        .filter_map(|tag| SemVer::parse(tag).ok())
+        .filter(|v| {
+            !v.is_prerelease() && v.major == current_ver.major && v.minor == current_ver.minor
+        })
+        .map(|v| v.patch)
+        .max()
+        .unwrap_or(current_ver.patch);
+    let next_patch = highest_patch.max(current_ver.patch) + 1;
+    let release_version = format!("{}.{}.{next_patch}", current_ver.major, current_ver.minor);
+    let release_tag = format!("v{release_version}");
+    if input.existing_tags.contains(&release_tag) {
+        return Err(TaskError::Message(format!(
+            "computed backport tag {release_tag} already exists"
+        )));
+    }
+
+    Ok(ReleasePlan {
+        skip: false,
+        mode: "backport".to_owned(),
+        channel: "stable".to_owned(),
+        tag: release_tag,
+        base_version: release_version.clone(),
+        build_version: release_version.clone(),
+        prerelease: false,
+        release_sha: input.sha.to_owned(),
+        branch_action: BranchAction::Cut {
+            release_branch: format!("{RELEASE_BRANCH_PREFIX}{release_version}"),
+            needs_version_commit: true,
+            next_main_version: None,
+        },
+    })
 }
 
 fn resolve_tag_push(input: &PlanInput<'_>, current_clean: &str) -> Result<ReleasePlan, TaskError> {
@@ -298,6 +370,7 @@ fn resolve_tag_push(input: &PlanInput<'_>, current_clean: &str) -> Result<Releas
         )));
     }
     Ok(ReleasePlan {
+        skip: false,
         mode: "tag".to_owned(),
         channel: "stable".to_owned(),
         tag: input.ref_name.to_owned(),
@@ -332,6 +405,7 @@ fn resolve_nightly(
         input.today, input.run_number
     );
     ReleasePlan {
+        skip: false,
         mode: "nightly".to_owned(),
         channel: "nightly".to_owned(),
         tag: format!("v{build_version}"),
@@ -388,6 +462,7 @@ fn resolve_release_dispatch(
     };
 
     Ok(ReleasePlan {
+        skip: false,
         mode: "release".to_owned(),
         channel: "stable".to_owned(),
         tag: release_tag,
@@ -484,6 +559,7 @@ mod tests {
 
     #[test]
     fn nightly_plan_uses_main_ahead_version_and_falls_back_when_tagged() {
+        let empty = tags(&[]);
         let ahead = resolve_plan(&PlanInput {
             event_name: "schedule",
             ref_name: "main",
@@ -491,6 +567,7 @@ mod tests {
             sha: "deadbeef",
             current_version: "0.4.0",
             existing_tags: &tags(&["v0.3.0"]),
+            head_tags: &empty,
             run_number: "319",
             mode: "",
             bump: "current",
@@ -499,6 +576,7 @@ mod tests {
             today: "20270102",
         })
         .expect("ahead plan");
+        assert!(!ahead.skip);
         assert_eq!(ahead.channel, "nightly");
         assert_eq!(ahead.build_version, "0.4.0-nightly.20270102.319");
         assert_eq!(ahead.tag, "v0.4.0-nightly.20270102.319");
@@ -511,6 +589,7 @@ mod tests {
             sha: "deadbeef",
             current_version: "0.3.0",
             existing_tags: &tags(&["v0.3.0"]),
+            head_tags: &empty,
             run_number: "319",
             mode: "",
             bump: "current",
@@ -524,6 +603,7 @@ mod tests {
 
     #[test]
     fn release_from_main_cuts_branch_and_advances_main() {
+        let empty = tags(&[]);
         let plan = resolve_plan(&PlanInput {
             event_name: "workflow_dispatch",
             ref_name: "main",
@@ -531,6 +611,7 @@ mod tests {
             sha: "abc123",
             current_version: "0.4.0",
             existing_tags: &tags(&["v0.3.0"]),
+            head_tags: &empty,
             run_number: "320",
             mode: "release",
             bump: "current",
@@ -539,6 +620,7 @@ mod tests {
             today: "20270102",
         })
         .expect("release plan");
+        assert!(!plan.skip);
         assert_eq!(plan.tag, "v0.4.0");
         assert_eq!(
             plan.branch_action,
@@ -551,7 +633,57 @@ mod tests {
     }
 
     #[test]
+    fn backport_push_on_release_branch_auto_cuts_next_patch_and_skips_tagged_head() {
+        let empty = tags(&[]);
+        let auto = resolve_plan(&PlanInput {
+            event_name: "push",
+            ref_name: "release-v0.3.0",
+            ref_type: "branch",
+            sha: "def456",
+            current_version: "0.3.0",
+            existing_tags: &tags(&["v0.3.0", "v0.3.1", "v0.4.0"]),
+            head_tags: &empty,
+            run_number: "321",
+            mode: "",
+            bump: "current",
+            custom_version: "",
+            next_main_bump: "minor",
+            today: "20270102",
+        })
+        .expect("auto backport plan");
+        assert!(!auto.skip);
+        assert_eq!(auto.tag, "v0.3.2");
+        assert_eq!(
+            auto.branch_action,
+            BranchAction::Cut {
+                release_branch: "release-v0.3.2".to_owned(),
+                needs_version_commit: true,
+                next_main_version: None,
+            }
+        );
+
+        let skipped = resolve_plan(&PlanInput {
+            event_name: "push",
+            ref_name: "release-v0.3.0",
+            ref_type: "branch",
+            sha: "def456",
+            current_version: "0.3.0",
+            existing_tags: &tags(&["v0.3.0"]),
+            head_tags: &tags(&["v0.3.0"]),
+            run_number: "322",
+            mode: "",
+            bump: "current",
+            custom_version: "",
+            next_main_bump: "minor",
+            today: "20270102",
+        })
+        .expect("skipped tagged branch push");
+        assert!(skipped.skip);
+    }
+
+    #[test]
     fn backport_release_from_version_branch_never_advances_main() {
+        let empty = tags(&[]);
         let plan = resolve_plan(&PlanInput {
             event_name: "workflow_dispatch",
             ref_name: "release-v0.3.0",
@@ -559,6 +691,7 @@ mod tests {
             sha: "def456",
             current_version: "0.3.0",
             existing_tags: &tags(&["v0.3.0", "v0.4.0"]),
+            head_tags: &empty,
             run_number: "321",
             mode: "release",
             bump: "patch",
@@ -580,6 +713,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_release_branches_and_duplicate_tags() {
+        let empty = tags(&[]);
         assert!(
             resolve_plan(&PlanInput {
                 event_name: "workflow_dispatch",
@@ -587,7 +721,8 @@ mod tests {
                 ref_type: "branch",
                 sha: "abc",
                 current_version: "0.4.0",
-                existing_tags: &tags(&[]),
+                existing_tags: &empty,
+                head_tags: &empty,
                 run_number: "1",
                 mode: "release",
                 bump: "current",
@@ -606,6 +741,7 @@ mod tests {
                 sha: "abc",
                 current_version: "0.3.0",
                 existing_tags: &tags(&["v0.3.0"]),
+                head_tags: &empty,
                 run_number: "1",
                 mode: "release",
                 bump: "current",

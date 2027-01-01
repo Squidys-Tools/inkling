@@ -1,5 +1,6 @@
-//! Centralized release planning, GitHub Release sync, metadata, and Homebrew tap automation.
+//! Centralized release planning, changelog generation, GitHub Release sync, and Homebrew automation.
 
+mod changelog;
 mod github;
 mod homebrew;
 mod plan;
@@ -106,6 +107,11 @@ pub(crate) enum ReleaseCommand {
     },
     /// Create/update a GitHub Release, replace assets with verified retries, and prune stale files.
     Sync(SyncArgs),
+    /// Ensure a `## <version>` section exists in `CHANGELOG.md` from git commits since the previous stable tag.
+    Changelog {
+        #[arg(long)]
+        version: String,
+    },
     /// Render Homebrew casks and CLI formula in a cloned getinkling/homebrew-tap repo.
     Homebrew {
         #[arg(long)]
@@ -141,6 +147,15 @@ pub(crate) fn run(root: &Path, action: ReleaseCommand) -> Result<(), TaskError> 
             prerelease,
         ),
         ReleaseCommand::Sync(args) => run_sync(args),
+        ReleaseCommand::Changelog { version } => {
+            let tags = git_tags(root)?;
+            if changelog::ensure_changelog_entry(root, &version, &tags)? {
+                println!("Added CHANGELOG.md entry for {version}");
+            } else {
+                println!("CHANGELOG.md already up to date for {version}");
+            }
+            Ok(())
+        }
         ReleaseCommand::Homebrew {
             manifest,
             tap_dir,
@@ -170,6 +185,7 @@ fn run_plan(root: &Path, args: &PlanArgs) -> Result<(), TaskError> {
         .unwrap_or_else(|| root.join("VERSION"));
     let current_version = fs::read_to_string(&ver_path)?.trim().to_owned();
     let tags = git_tags(root)?;
+    let head_tags = git_tags_pointing_at_head(root)?;
     let today = Utc::now().format("%Y%m%d").to_string();
     let result = plan::resolve_plan(&plan::PlanInput {
         event_name: &args.event_name,
@@ -178,6 +194,7 @@ fn run_plan(root: &Path, args: &PlanArgs) -> Result<(), TaskError> {
         sha: &args.sha,
         current_version: &current_version,
         existing_tags: &tags,
+        head_tags: &head_tags,
         run_number: &args.run_number,
         mode: &args.mode,
         bump: &args.bump,
@@ -294,13 +311,22 @@ fn github_token_from_env() -> Result<String, TaskError> {
 }
 
 fn git_tags(root: &Path) -> Result<std::collections::HashSet<String>, TaskError> {
-    let output = Command::new("git")
-        .current_dir(root)
-        .args(["tag", "-l"])
-        .output()?;
+    git_tag_query(root, &["tag", "-l"])
+}
+
+fn git_tags_pointing_at_head(root: &Path) -> Result<std::collections::HashSet<String>, TaskError> {
+    git_tag_query(root, &["tag", "--points-at", "HEAD"])
+}
+
+fn git_tag_query(
+    root: &Path,
+    args: &[&str],
+) -> Result<std::collections::HashSet<String>, TaskError> {
+    let output = Command::new("git").current_dir(root).args(args).output()?;
     if !output.status.success() {
         return Err(TaskError::Message(format!(
-            "git tag -l failed with {}",
+            "git {} failed with {}",
+            args.join(" "),
             output.status
         )));
     }

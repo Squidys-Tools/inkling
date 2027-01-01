@@ -2,6 +2,8 @@ name: Release
 
 on:
   push:
+    branches:
+      - "release-v*"
     tags:
       - "v*"
       # A nightly's own tag must not start the release again.
@@ -61,6 +63,7 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
+      skip: ${{ steps.plan.outputs.skip }}
       channel: ${{ steps.plan.outputs.channel }}
       tag: ${{ steps.plan.outputs.tag }}
       base_version: ${{ steps.plan.outputs.base_version }}
@@ -109,7 +112,7 @@ jobs:
 
       - name: Mint inkling-automation[bot] token
         id: bot
-        if: steps.plan.outputs.create_release_branch == 'true'
+        if: steps.plan.outputs.skip != 'true' && steps.plan.outputs.create_release_branch == 'true'
         uses: ./.github/actions/automation-token
         with:
           client-id: ${{ vars.INKLING_AUTOMATION_CLIENT_ID }}
@@ -117,9 +120,9 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Cut release branch, tag, and advance main
+      - name: Cut release branch, update changelog, tag, and advance main
         id: branch
-        if: steps.plan.outputs.create_release_branch == 'true'
+        if: steps.plan.outputs.skip != 'true' && steps.plan.outputs.create_release_branch == 'true'
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -136,7 +139,7 @@ jobs:
         run: |
           set -euo pipefail
           # Push the release branch and tag with GITHUB_TOKEN so GitHub Actions does not
-          # recursively trigger another tag-push release run for the same commit.
+          # recursively trigger another push/tag release run for the same commit.
           gh_auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
           bot_auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$BOT_TOKEN" | base64 -w0)"
 
@@ -151,11 +154,18 @@ jobs:
             fi
           fi
 
+          # Unshallow so automated changelog generation sees commits since the previous stable tag.
+          git -c "http.https://github.com/.extraheader=${gh_auth}" fetch --unshallow --tags || true
+
           git checkout -B "$RELEASE_BRANCH"
           if [[ "$NEEDS_VERSION_COMMIT" == "true" ]]; then
             cargo run --profile ci -p inkling-xtask -- version --bump custom --custom-version "$RELEASE_VERSION"
             cargo update --workspace --offline || true
-            git add VERSION Cargo.toml Cargo.lock package.json packages apps
+          fi
+          cargo run --profile ci -p inkling-xtask -- release changelog --version "$RELEASE_VERSION"
+
+          if ! git diff --quiet -- VERSION Cargo.toml Cargo.lock package.json packages apps CHANGELOG.md; then
+            git add VERSION Cargo.toml Cargo.lock package.json packages apps CHANGELOG.md
             git commit -m "chore(release): prepare ${RELEASE_TAG} [skip ci]"
           fi
 
@@ -169,16 +179,20 @@ jobs:
             bump_branch="chore/version-${NEXT_MAIN_VERSION}"
             git -c "http.https://github.com/.extraheader=${bot_auth}" fetch origin main --depth=1
             git checkout -B "$bump_branch" origin/main
+            git checkout "$release_sha" -- CHANGELOG.md
             cargo run --profile ci -p inkling-xtask -- version --bump custom --custom-version "$NEXT_MAIN_VERSION"
             cargo update --workspace --offline || true
-            git add VERSION Cargo.toml Cargo.lock package.json packages apps
+            git add VERSION Cargo.toml Cargo.lock package.json packages apps CHANGELOG.md
             git commit -m "chore(release): bump main to ${NEXT_MAIN_VERSION} [skip ci]"
             git -c "http.https://github.com/.extraheader=${bot_auth}" push --force -u origin "$bump_branch"
-            GH_TOKEN="$BOT_TOKEN" pr_url=$(gh pr create \
-              --base main \
-              --head "$bump_branch" \
-              --title "chore(release): bump main to ${NEXT_MAIN_VERSION}" \
-              --body "Advances \`main\` to \`${NEXT_MAIN_VERSION}\` after cutting \`${RELEASE_BRANCH}\` (\`${RELEASE_TAG}\`).")
+            pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr list --head "$bump_branch" --base main --state open --json url --jq '.[0].url // empty')
+            if [[ -z "$pr_url" ]]; then
+              pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr create \
+                --base main \
+                --head "$bump_branch" \
+                --title "chore(release): bump main to ${NEXT_MAIN_VERSION}" \
+                --body "Advances \`main\` to \`${NEXT_MAIN_VERSION}\` and syncs \`CHANGELOG.md\` after cutting \`${RELEASE_BRANCH}\` (\`${RELEASE_TAG}\`).")
+            fi
             GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch --admin \
               || GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch
           fi
@@ -186,6 +200,7 @@ jobs:
   build:
     name: Package (${{ matrix.label }})
     needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
     env:
       INKLING_BUILD_VERSION: ${{ needs.prepare.outputs.build_version }}
     strategy:
@@ -258,12 +273,14 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: [prepare, build]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       id-token: write
       contents: write
       actions: write
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,6 +303,7 @@ jobs:
           fallback-token: ${{ github.token }}
           permission-contents: write
           permission-actions: write
+          permission-issues: write
 
       - name: Download all platform artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -405,6 +423,18 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           gh workflow run site-deploy.yml --ref main || true
+
+      - name: Auto-close open release failure issues
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          open_issues=$(gh issue list --state open --search '"Release failed" in:title' --json number --jq '.[].number' || true)
+          for num in $open_issues; do
+            gh issue close "$num" --comment "Resolved automatically by successful release \`${RELEASE_TAG}\`: ${run_url}" || true
+          done
 
   report-failure:
     name: Report release failure
