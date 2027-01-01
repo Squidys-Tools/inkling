@@ -2,6 +2,8 @@ name: Release
 
 on:
   push:
+    branches:
+      - "release-v*"
     tags:
       - "v*"
       # A nightly's own tag must not start the release again.
@@ -10,22 +12,41 @@ on:
     - cron: "0 5 * * *"
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag (e.g. v0.2.0 or nightly)"
+      mode:
+        description: "Release mode (nightly = prerelease build, release = cut stable release + release-v* branch)"
+        type: choice
+        options:
+          - nightly
+          - release
+        default: nightly
         required: true
-        default: "nightly"
-        type: string
-  workflow_call:
-    inputs:
-      tag:
-        description: "Release tag (e.g. v0.2.0)"
-        required: true
-        type: string
-      ref:
-        description: "Git ref or commit SHA to build"
+      bump:
+        description: "Version selection (release mode only: current ships VERSION as-is; patch/minor/major/custom bumps it)"
+        type: choice
+        options:
+          - current
+          - patch
+          - minor
+          - major
+          - custom
+        default: current
         required: false
-        default: "main"
+      version:
+        description: "Exact semver version (only when mode=release and bump=custom, e.g. 0.4.0 or 0.3.1)"
         type: string
+        required: false
+      next_main_bump:
+        description: "How far to advance main after cutting a release from main (ignored on release-v* branches)"
+        type: choice
+        options:
+          - minor
+          - patch
+        default: minor
+        required: false
+
+concurrency:
+  group: release-${{ github.event_name == 'schedule' && 'nightly' || inputs.mode == 'nightly' && 'nightly' || format('{0}-{1}-{2}', github.ref_name, inputs.bump, inputs.version) }}
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -33,39 +54,187 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  version:
-    name: Choose the version
+  prepare:
+    name: Prepare release and version
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: read
+      id-token: write
+      contents: write
+      pull-requests: write
     outputs:
-      build_version: ${{ steps.version.outputs.build_version }}
+      skip: ${{ steps.plan.outputs.skip }}
+      channel: ${{ steps.plan.outputs.channel }}
+      tag: ${{ steps.plan.outputs.tag }}
+      base_version: ${{ steps.plan.outputs.base_version }}
+      build_version: ${{ steps.plan.outputs.build_version }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      release_sha: ${{ steps.branch.outputs.release_sha || steps.plan.outputs.release_sha }}
+      release_branch: ${{ steps.plan.outputs.release_branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 1
+          fetch-tags: true
           persist-credentials: false
 
-      # A nightly is a prerelease of the next patch, so it is newer than the last
-      # stable release and older than the one that follows.
-      - id: version
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          shared-key: ci-wasm
+          save-if: "false"
+
+      - name: Resolve release plan
+        id: plan
         shell: bash
         env:
-          INPUT_TAG: ${{ inputs.tag }}
           EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_NEXT_MAIN_BUMP: ${{ inputs.next_main_bump }}
         run: |
-          version=$(tr -d '[:space:]' < VERSION)
-          if [[ "$INPUT_TAG" == *nightly* || ( -z "$INPUT_TAG" && "$EVENT_NAME" == "schedule" ) ]]; then
-            IFS='.' read -r major minor patch <<< "${version%%[-+]*}"
-            version="${major}.${minor}.$((patch + 1))-nightly.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+          set -euo pipefail
+          cargo run --profile ci -p inkling-xtask -- release plan \
+            --event-name "$EVENT_NAME" \
+            --ref-name "$REF_NAME" \
+            --ref-type "$REF_TYPE" \
+            --sha "$COMMIT_SHA" \
+            --run-number "$RUN_NUMBER" \
+            --mode "$INPUT_MODE" \
+            --bump "${INPUT_BUMP:-current}" \
+            --custom-version "$INPUT_VERSION" \
+            --next-main-bump "${INPUT_NEXT_MAIN_BUMP:-minor}"
+
+      - name: Mint inkling-automation[bot] token
+        id: bot
+        if: steps.plan.outputs.skip != 'true' && steps.plan.outputs.create_release_branch == 'true'
+        uses: ./.github/actions/automation-token
+        with:
+          client-id: ${{ vars.INKLING_AUTOMATION_CLIENT_ID }}
+          fallback-token: ${{ github.token }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Cut release branch, update changelog, tag, and advance main
+        id: branch
+        if: steps.plan.outputs.skip != 'true' && steps.plan.outputs.create_release_branch == 'true'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ steps.bot.outputs.token }}
+          GIT_NAME: ${{ steps.bot.outputs.git-name }}
+          GIT_EMAIL: ${{ steps.bot.outputs.git-email }}
+          SOURCE_REF: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ steps.plan.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.plan.outputs.base_version }}
+          RELEASE_PRERELEASE: ${{ steps.plan.outputs.prerelease }}
+          RELEASE_BRANCH: ${{ steps.plan.outputs.release_branch }}
+          NEEDS_VERSION_COMMIT: ${{ steps.plan.outputs.needs_version_commit }}
+          ADVANCE_MAIN: ${{ steps.plan.outputs.advance_main }}
+          NEXT_MAIN_VERSION: ${{ steps.plan.outputs.next_main_version }}
+        run: |
+          set -euo pipefail
+          # Push the release branch and tag with GITHUB_TOKEN so GitHub Actions does not
+          # recursively trigger another push/tag release run for the same commit.
+          gh_auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          bot_auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$BOT_TOKEN" | base64 -w0)"
+
+          git config user.name "$GIT_NAME"
+          git config user.email "$GIT_EMAIL"
+
+          if [[ "$SOURCE_REF" != "$RELEASE_BRANCH" ]]; then
+            existing=$(git -c "http.https://github.com/.extraheader=${gh_auth}" ls-remote --heads origin "refs/heads/${RELEASE_BRANCH}")
+            if [[ -n "$existing" ]]; then
+              echo "error: release branch '${RELEASE_BRANCH}' already exists on origin" >&2
+              exit 1
+            fi
           fi
-          echo "build_version=${version}" >> "$GITHUB_OUTPUT"
+
+          # Unshallow so automated changelog generation sees commits since the previous stable tag.
+          git -c "http.https://github.com/.extraheader=${gh_auth}" fetch --unshallow --tags || true
+
+          git checkout -B "$RELEASE_BRANCH"
+          if [[ "$NEEDS_VERSION_COMMIT" == "true" ]]; then
+            cargo run --profile ci -p inkling-xtask -- version --bump custom --custom-version "$RELEASE_VERSION"
+            cargo update --workspace --offline || true
+          fi
+          cargo run --profile ci -p inkling-xtask -- release changelog --version "$RELEASE_VERSION"
+
+          if ! git diff --quiet -- VERSION Cargo.toml Cargo.lock package.json packages apps CHANGELOG.md; then
+            git add VERSION Cargo.toml Cargo.lock package.json packages apps CHANGELOG.md
+            git commit -m "chore(release): prepare ${RELEASE_TAG} [skip ci]"
+          fi
+
+          release_sha=$(git rev-parse HEAD)
+          git -c "http.https://github.com/.extraheader=${gh_auth}" push -u origin "$RELEASE_BRANCH"
+          git tag -a "$RELEASE_TAG" "$release_sha" -m "Release ${RELEASE_TAG}"
+          git -c "http.https://github.com/.extraheader=${gh_auth}" push origin "$RELEASE_TAG"
+          echo "release_sha=${release_sha}" >> "$GITHUB_OUTPUT"
+
+          if [[ "$ADVANCE_MAIN" == "true" ]]; then
+            bump_branch="chore/version-${NEXT_MAIN_VERSION}"
+            release_changelog=$(mktemp)
+            cp CHANGELOG.md "$release_changelog"
+            git -c "http.https://github.com/.extraheader=${bot_auth}" fetch origin main --depth=1
+            git checkout -B "$bump_branch" origin/main
+            cargo run --profile ci -p inkling-xtask -- release changelog-merge \
+              --source "$release_changelog" \
+              --version "$RELEASE_VERSION"
+            rm -f "$release_changelog"
+            cargo run --profile ci -p inkling-xtask -- version --bump custom --custom-version "$NEXT_MAIN_VERSION"
+            cargo update --workspace --offline || true
+            git add VERSION Cargo.toml Cargo.lock package.json packages apps CHANGELOG.md
+            git commit -m "chore(release): bump main to ${NEXT_MAIN_VERSION} [skip ci]"
+            git -c "http.https://github.com/.extraheader=${bot_auth}" push --force -u origin "$bump_branch"
+            pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr list --head "$bump_branch" --base main --state open --json url --jq '.[0].url // empty')
+            if [[ -z "$pr_url" ]]; then
+              pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr create \
+                --base main \
+                --head "$bump_branch" \
+                --title "chore(release): bump main to ${NEXT_MAIN_VERSION}" \
+                --body "Advances \`main\` to \`${NEXT_MAIN_VERSION}\` and syncs \`CHANGELOG.md\` after cutting \`${RELEASE_BRANCH}\` (\`${RELEASE_TAG}\`).")
+            fi
+            GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch --admin \
+              || GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch
+          elif [[ "$RELEASE_PRERELEASE" != "true" ]]; then
+            # Sync backport release notes into main's CHANGELOG.md so getinkling.dev/changelog stays complete.
+            changelog_branch="chore/changelog-${RELEASE_VERSION}"
+            release_changelog=$(mktemp)
+            cp CHANGELOG.md "$release_changelog"
+            git -c "http.https://github.com/.extraheader=${bot_auth}" fetch origin main --depth=1
+            git checkout -B "$changelog_branch" origin/main
+            cargo run --profile ci -p inkling-xtask -- release changelog-merge \
+              --source "$release_changelog" \
+              --version "$RELEASE_VERSION"
+            rm -f "$release_changelog"
+            if ! git diff --quiet -- CHANGELOG.md; then
+              git add CHANGELOG.md
+              git commit -m "docs(changelog): add ${RELEASE_TAG} [skip ci]"
+              git -c "http.https://github.com/.extraheader=${bot_auth}" push --force -u origin "$changelog_branch"
+              pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr list --head "$changelog_branch" --base main --state open --json url --jq '.[0].url // empty')
+              if [[ -z "$pr_url" ]]; then
+                pr_url=$(GH_TOKEN="$BOT_TOKEN" gh pr create \
+                  --base main \
+                  --head "$changelog_branch" \
+                  --title "docs(changelog): add ${RELEASE_TAG}" \
+                  --body "Syncs \`${RELEASE_TAG}\` release notes from \`${RELEASE_BRANCH}\` into \`CHANGELOG.md\` for the website changelog.")
+              fi
+              GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch --admin \
+                || GH_TOKEN="$BOT_TOKEN" gh pr merge "$pr_url" --squash --delete-branch
+            fi
+          fi
 
   build:
     name: Package (${{ matrix.label }})
-    needs: version
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
     env:
-      INKLING_BUILD_VERSION: ${{ needs.version.outputs.build_version }}
+      INKLING_BUILD_VERSION: ${{ needs.prepare.outputs.build_version }}
     strategy:
       fail-fast: false
       matrix:
@@ -86,7 +255,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ needs.prepare.outputs.release_sha }}
           persist-credentials: false
 
       - name: Install Linux native Rune libraries
@@ -135,17 +304,28 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [version, build]
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: write
       actions: write
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ needs.prepare.outputs.release_sha }}
+          fetch-depth: 1
+          fetch-tags: true
           persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          shared-key: ci-wasm
+          save-if: "false"
 
       - name: Mint inkling-automation[bot] token
         id: bot
@@ -155,118 +335,94 @@ jobs:
           fallback-token: ${{ github.token }}
           permission-contents: write
           permission-actions: write
+          permission-issues: write
 
       - name: Download all platform artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: release-assets
 
-      - name: Generate SHA256SUMS.txt and manifest.json
+      - name: Generate SHA256SUMS.txt, manifest.json, and promotion flags
         id: meta
         shell: bash
         env:
-          INPUT_TAG: ${{ inputs.tag }}
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          BUILD_VERSION: ${{ needs.version.outputs.build_version }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.build_version }}
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
+          RELEASE_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
+          set -euo pipefail
           mkdir -p release-flat
           find release-assets -type f -exec cp {} release-flat/ \;
-          base_version=$(tr -d '[:space:]' < VERSION)
-          tag="$INPUT_TAG"
-          if [[ -z "$tag" ]]; then
-            if [[ "$EVENT_NAME" == "schedule" ]]; then
-              tag="nightly"
-            else
-              tag="$REF_NAME"
-            fi
-          fi
-          channel="stable"
-          prerelease="false"
-          publish_rolling="false"
-          manifest_version="$base_version"
-          pretty_date="$(date -u +%Y-%m-%d)"
-          if [[ "$tag" == *nightly* ]]; then
-            channel="nightly"
-            prerelease="true"
-            publish_rolling="true"
-            manifest_version="$BUILD_VERSION"
-            if [[ "$tag" == "nightly" ]]; then
-              tag="v${manifest_version}"
-            fi
-            release_name="Inkling ${manifest_version}"
-            rolling_name="Inkling Nightly (${base_version} · ${pretty_date})"
-          else
-            release_name="Inkling ${tag}"
-            rolling_name="Inkling ${tag} (Nightly channel)"
-          fi
-          (cd release-flat && sha256sum * > SHA256SUMS.txt)
-          python3 - "$manifest_version" "$tag" "$channel" <<'PY' > release-flat/manifest.json
-          import hashlib, json, os, sys
-          from datetime import datetime, timezone
-
-          version, tag, channel = sys.argv[1], sys.argv[2], sys.argv[3]
-          assets = {}
-          for name in sorted(os.listdir("release-flat")):
-              if name in ("SHA256SUMS.txt", "manifest.json"):
-                  continue
-              path = os.path.join("release-flat", name)
-              h = hashlib.sha256(open(path, "rb").read()).hexdigest()
-              assets[name] = {
-                  "sha256": h,
-                  "size": os.path.getsize(path),
-                  "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{name}",
-              }
-          print(json.dumps({
-              "version": version,
-              "tag": tag,
-              "channel": channel,
-              "published_at": datetime.now(timezone.utc).isoformat(),
-              "assets": assets,
-          }, indent=2))
-          PY
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "base_version=${base_version}" >> "$GITHUB_OUTPUT"
-          echo "manifest_version=${manifest_version}" >> "$GITHUB_OUTPUT"
-          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
-          echo "release_name=${release_name}" >> "$GITHUB_OUTPUT"
-          echo "publish_rolling=${publish_rolling}" >> "$GITHUB_OUTPUT"
-          echo "rolling_name=${rolling_name}" >> "$GITHUB_OUTPUT"
+          cargo run --profile ci -p inkling-xtask -- release metadata \
+            --assets-dir release-flat \
+            --repo "$GITHUB_REPOSITORY" \
+            --build-version "$BUILD_VERSION" \
+            --tag "$RELEASE_TAG" \
+            --channel "$RELEASE_CHANNEL" \
+            --prerelease "$RELEASE_PRERELEASE"
 
       - name: Publish pinned GitHub Release
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
-        with:
-          token: ${{ steps.bot.outputs.token }}
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: ${{ steps.meta.outputs.release_name }}
-          prerelease: ${{ steps.meta.outputs.prerelease }}
-          generate_release_notes: true
-          files: |
-            release-flat/*
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+          RELEASE_NAME: ${{ steps.meta.outputs.release_name }}
+          RELEASE_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          IS_LATEST_STABLE: ${{ steps.meta.outputs.is_latest_stable }}
+        run: |
+          set -euo pipefail
+          cargo run --profile ci -p inkling-xtask -- release sync \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" \
+            --target-sha "$RELEASE_SHA" \
+            --name "$RELEASE_NAME" \
+            --assets-dir release-flat \
+            --prerelease "$RELEASE_PRERELEASE" \
+            --make-latest "$IS_LATEST_STABLE" \
+            --generate-notes true \
+            --update-tag-ref false \
+            --prune-stale true
 
-      - name: Update rolling nightly GitHub Release
-        if: steps.meta.outputs.publish_rolling == 'true' || steps.meta.outputs.channel == 'stable'
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
-        with:
-          token: ${{ steps.bot.outputs.token }}
-          tag_name: nightly
-          name: ${{ steps.meta.outputs.rolling_name }}
-          prerelease: true
-          generate_release_notes: true
-          files: |
-            release-flat/*
+      - name: Sync rolling nightly GitHub Release
+        if: steps.meta.outputs.update_rolling_nightly == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+          ROLLING_NAME: ${{ steps.meta.outputs.rolling_name }}
+        run: |
+          set -euo pipefail
+          rolling_body="Rolling nightly channel tracking **${RELEASE_TAG}** (\`${RELEASE_SHA:0:12}\`).
+
+          Full release notes: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
+          cargo run --profile ci -p inkling-xtask -- release sync \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag nightly \
+            --target-sha "$RELEASE_SHA" \
+            --name "$ROLLING_NAME" \
+            --assets-dir release-flat \
+            --prerelease true \
+            --make-latest false \
+            --body "$rolling_body" \
+            --generate-notes false \
+            --update-tag-ref true \
+            --prune-stale true
 
       - name: Update getinkling/homebrew-tap
-        if: env.HOMEBREW_TAP_SSH_KEY != ''
+        if: env.HOMEBREW_TAP_SSH_KEY != '' && (steps.meta.outputs.update_homebrew_stable == 'true' || steps.meta.outputs.update_homebrew_nightly == 'true')
         env:
           HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
           GIT_NAME: ${{ steps.bot.outputs.git-name }}
           GIT_EMAIL: ${{ steps.bot.outputs.git-email }}
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-          BASE_VERSION: ${{ steps.meta.outputs.base_version }}
-          MANIFEST_VERSION: ${{ steps.meta.outputs.manifest_version }}
-          RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
+          BASE_VERSION: ${{ needs.prepare.outputs.base_version }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.build_version }}
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
+          UPDATE_STABLE: ${{ steps.meta.outputs.update_homebrew_stable }}
+          UPDATE_NIGHTLY: ${{ steps.meta.outputs.update_homebrew_nightly }}
         shell: bash
         run: |
           set -euo pipefail
@@ -277,153 +433,44 @@ jobs:
           ssh-add - <<< "$HOMEBREW_TAP_SSH_KEY"
 
           git clone git@github.com:getinkling/homebrew-tap.git tap-repo
-          python3 - release-flat/manifest.json tap-repo <<'PY'
-          import json, os, sys, textwrap
-
-          manifest = json.load(open(sys.argv[1]))
-          tap_dir = sys.argv[2]
-          assets = manifest["assets"]
-          tag = os.environ["RELEASE_TAG"]
-          base_ver = os.environ["BASE_VERSION"]
-          ver = os.environ["MANIFEST_VERSION"]
-          channel = os.environ["RELEASE_CHANNEL"]
-
-          dmg_name = f"Inkling-{base_ver}-macos-aarch64.dmg"
-          mac_tar = f"inkling-{base_ver}-macos-aarch64.tar.gz"
-          linux_tar = f"inkling-{base_ver}-linux-x86_64.tar.gz"
-
-          dmg_sha = assets.get(dmg_name, {}).get("sha256", "")
-          mac_tar_sha = assets.get(mac_tar, {}).get("sha256", "")
-          linux_tar_sha = assets.get(linux_tar, {}).get("sha256", "")
-
-          if channel == "nightly":
-              if dmg_sha:
-                  cask = textwrap.dedent(f'''cask "inkling-nightly" do
-            version "{ver}"
-            sha256 "{dmg_sha}"
-
-            url "https://dl.getinkling.dev/{tag}/{dmg_name}"
-            name "Inkling Nightly"
-            desc "Beta / nightly build of Inkling — private, local-first visual library and reader"
-            homepage "https://getinkling.dev"
-
-            conflicts_with cask: "inkling"
-            depends_on arch: :arm64
-            depends_on macos: :monterey
-
-            app "Inkling.app"
-
-            zap trash: [
-              "~/Library/Application Support/dev.getinkling.desktop",
-              "~/Library/Caches/dev.getinkling.desktop",
-              "~/Library/Preferences/dev.getinkling.desktop.plist",
-              "~/Library/Saved Application State/dev.getinkling.desktop.savedState",
-            ]
-          end
-          ''').lstrip()
-                  open(os.path.join(tap_dir, "Casks", "inkling-nightly.rb"), "w").write(cask)
-          else:
-              if dmg_sha:
-                  cask = textwrap.dedent(f'''cask "inkling" do
-            version "{ver}"
-            sha256 "{dmg_sha}"
-
-            url "https://dl.getinkling.dev/{tag}/{dmg_name}"
-            name "Inkling"
-            desc "Private, local-first visual library and reader"
-            homepage "https://getinkling.dev"
-
-            depends_on arch: :arm64
-            depends_on macos: :monterey
-
-            app "Inkling.app"
-
-            zap trash: [
-              "~/Library/Application Support/dev.getinkling.desktop",
-              "~/Library/Caches/dev.getinkling.desktop",
-              "~/Library/Preferences/dev.getinkling.desktop.plist",
-              "~/Library/Saved Application State/dev.getinkling.desktop.savedState",
-            ]
-          end
-          ''').lstrip()
-                  open(os.path.join(tap_dir, "Casks", "inkling.rb"), "w").write(cask)
-                  nightly_cask = textwrap.dedent(f'''
-                  cask "inkling-nightly" do
-                    version "{ver}"
-                    sha256 "{dmg_sha}"
-
-                    url "https://dl.getinkling.dev/{tag}/{dmg_name}"
-                    name "Inkling Nightly"
-                    desc "Beta / nightly build of Inkling — private, local-first visual library and reader"
-                    homepage "https://getinkling.dev"
-
-                    conflicts_with cask: "inkling"
-                    depends_on arch: :arm64
-                    depends_on macos: :monterey
-
-                    app "Inkling.app"
-
-                    zap trash: [
-                      "~/Library/Application Support/dev.getinkling.desktop",
-                      "~/Library/Caches/dev.getinkling.desktop",
-                      "~/Library/Preferences/dev.getinkling.desktop.plist",
-                      "~/Library/Saved Application State/dev.getinkling.desktop.savedState",
-                    ]
-                  end
-                  ''').lstrip()
-                  open(os.path.join(tap_dir, "Casks", "inkling-nightly.rb"), "w").write(nightly_cask)
-              if mac_tar_sha and linux_tar_sha:
-                  formula = textwrap.dedent(f'''class InklingCli < Formula
-            desc "CLI and local library daemon for Inkling"
-            homepage "https://getinkling.dev"
-            version "{ver}"
-            license "MIT"
-
-            on_macos do
-              on_arm do
-                url "https://dl.getinkling.dev/{tag}/{mac_tar}"
-                sha256 "{mac_tar_sha}"
-              end
-            end
-
-            on_linux do
-              on_intel do
-                url "https://dl.getinkling.dev/{tag}/{linux_tar}"
-                sha256 "{linux_tar_sha}"
-              end
-            end
-
-            def install
-              bin.install "inkling-command"
-              bin.install "inkling-library"
-            end
-
-            test do
-              assert_match version.to_s, shell_output("#{{bin}}/inkling-command --version")
-            end
-          end
-          ''').lstrip()
-                  open(os.path.join(tap_dir, "Formula", "inkling-cli.rb"), "w").write(formula)
-          PY
+          cargo run --profile ci -p inkling-xtask -- release homebrew \
+            --manifest release-flat/manifest.json \
+            --tap-dir tap-repo \
+            --base-version "$BASE_VERSION" \
+            --update-stable "$UPDATE_STABLE" \
+            --update-nightly "$UPDATE_NIGHTLY"
 
           cd tap-repo
           git config user.name "$GIT_NAME"
           git config user.email "$GIT_EMAIL"
           if ! git diff --quiet; then
             git add Casks Formula
-            git commit -m "chore(${RELEASE_CHANNEL}): update inkling to ${MANIFEST_VERSION}"
+            git commit -m "chore(${RELEASE_CHANNEL}): update inkling to ${BUILD_VERSION}"
             git push origin main
           fi
 
       - name: Trigger production site rebuild with fresh release metadata
+        if: needs.prepare.outputs.channel == 'stable' || steps.meta.outputs.update_rolling_nightly == 'true'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           gh workflow run site-deploy.yml --ref main || true
 
+      - name: Auto-close open release failure issues
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          open_issues=$(gh issue list --state open --search '"Release failed" in:title' --json number --jq '.[].number' || true)
+          for num in $open_issues; do
+            gh issue close "$num" --comment "Resolved automatically by successful release \`${RELEASE_TAG}\`: ${run_url}" || true
+          done
+
   report-failure:
     name: Report release failure
-    needs: [build, publish]
+    needs: [prepare, build, publish]
     if: failure()
     runs-on: ubuntu-latest
     permissions:

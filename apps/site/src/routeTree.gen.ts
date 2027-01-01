@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as R404RouteImport } from './routes/404'
-import { Route as AboutRouteImport } from './routes/about'
 import { Route as CloudRouteImport } from './routes/cloud'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as DemoRouteImport } from './routes/demo'
@@ -41,11 +40,6 @@ const IndexRoute = IndexRouteImport.update({
 const R404Route = R404RouteImport.update({
   id: '/404',
   path: '/404',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AboutRoute = AboutRouteImport.update({
-  id: '/about',
-  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CloudRoute = CloudRouteImport.update({
@@ -152,7 +146,6 @@ const LegalTrademarksRoute = LegalTrademarksRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/404': typeof R404Route
-  '/about': typeof AboutRoute
   '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
   '/demo': typeof DemoRoute
@@ -177,7 +170,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/404': typeof R404Route
-  '/about': typeof AboutRoute
   '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
   '/demo': typeof DemoRoute
@@ -203,7 +195,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/404': typeof R404Route
-  '/about': typeof AboutRoute
   '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
   '/demo': typeof DemoRoute
@@ -230,7 +221,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/404'
-    | '/about'
     | '/cloud'
     | '/credits'
     | '/demo'
@@ -255,7 +245,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/404'
-    | '/about'
     | '/cloud'
     | '/credits'
     | '/demo'
@@ -280,7 +269,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/404'
-    | '/about'
     | '/cloud'
     | '/credits'
     | '/demo'
@@ -306,7 +294,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   R404Route: typeof R404Route
-  AboutRoute: typeof AboutRoute
   CloudRoute: typeof CloudRoute
   CreditsRoute: typeof CreditsRoute
   DemoRoute: typeof DemoRoute
@@ -343,13 +330,6 @@ declare module '@tanstack/react-router' {
       path: '/404'
       fullPath: '/404'
       preLoaderRoute: typeof R404RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/about': {
-      id: '/about'
-      path: '/about'
-      fullPath: '/about'
-      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cloud': {
@@ -498,7 +478,6 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R404Route: R404Route,
-  AboutRoute: AboutRoute,
   CloudRoute: CloudRoute,
   CreditsRoute: CreditsRoute,
   DemoRoute: DemoRoute,
