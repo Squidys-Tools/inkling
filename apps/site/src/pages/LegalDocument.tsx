@@ -265,13 +265,10 @@ function blockKey(block: Block): string {
 export function LegalDocument({
   slug,
   extras,
-  after,
 }: {
   slug: LegalSlug;
   /** Content placed at the end of a numbered section, by its number. */
   extras?: Record<string, ReactNode>;
-  /** Content under the whole document, across the page. */
-  after?: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   useTextReveal(ref);
@@ -412,7 +409,6 @@ export function LegalDocument({
             ))}
           </article>
         </div>
-        {after && <div {...stylex.props(read.after)}>{after}</div>}
       </div>
     </main>
   );
@@ -857,12 +853,5 @@ const read = stylex.create({
     borderRadius: "2px",
     outline: { default: "none", ":focus-visible": ring },
     outlineOffset: "2px",
-  },
-  after: {
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: c.ink12,
-    width: "min(1200px, 100% - 48px)",
-    marginInline: "auto",
   },
 });
