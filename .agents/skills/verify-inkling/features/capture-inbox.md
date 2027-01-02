@@ -18,7 +18,7 @@ The free-form MCP fixture owns a temporary library but does not expose its inbox
 ## Automated coverage
 
 - `cargo test -p inkling-app host::tests::a_link_saves_what_it_carries_and_then_points_at_it`: its setup writes `inbox/left.json` before boot and asserts the card exists after startup.
-- `cargo test -p inkling-capture-inbox`: atomic inbox writer and standalone helper-reader behavior, including malformed input, ordering, and retry cases. That helper reader is not the production drain path.
+- `cargo test -p inkling-capture-inbox`: atomic inbox writer and standalone helper-reader behavior, including malformed/oversized input, filename ordering, ignored names, and repeat drains returning empty. Its symlink rejection test is Unix-only. That helper reader is not the production drain path.
 - `cargo test -p inkling-sync drains_inbox_intent_files_atomically`: one valid envelope is saved and removed by the production drain. Malformed, oversized, symlinked, unreadable, wrong-version, and failed-save production cases have no dedicated current test; say so when changing them.
 - The whole current `cargo test -p inkling-sync` suite is not a clean Windows GNU gate: four `earlier::tests` fail before migration because their test-only `sqlite://C:\...` connection strings use backslashes. Do not mistake those unrelated failures for an inbox regression; use the focused inbox filter until the product tests are fixed.
 

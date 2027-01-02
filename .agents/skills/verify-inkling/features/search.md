@@ -8,7 +8,7 @@ A nonempty ordinary search outside Trash offers Save as Trail with `save-as-trai
 
 ## User path
 
-- Click the search pill or press Ctrl/Cmd+K, type in `search-input`, clear with `search-clear-btn` or Escape.
+- Click the search pill or press Ctrl/Cmd+K, type in `search-input`, clear with `search-clear-btn` or Escape. When the field owns the first Escape, that press leaves the text unchanged and a second clears it.
 - Kind chips are `filter-chip-<KindFilter>` with labels `Filter by <kind>`.
 - A result row offers `save-as-trail-btn`; command mode is a leading `>` and belongs to [command-mode](./command-mode.md).
 
