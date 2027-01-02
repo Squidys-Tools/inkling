@@ -19,6 +19,7 @@ Do not contact the real update feed or install over a real app. Free-form MCP pr
 
 - `cargo test -p inkling-app host::tests::offers_download_then_install_and_a_retry_after_a_failure`: error recovery, download offer, progress, non-installable build copy, missed install warning, and install offer.
 - `cargo test -p inkling-updater`: release selection, checksums, download/staging, channel behavior, and failure recovery. There is no dedicated current test that a build-time `INKLING_BUILD_VERSION` reaches the embedded server updater; say so when changing release-version injection.
+- `cargo test -p inkling-xtask`: release planning, build versions, channel promotion flags, metadata generation, and upload ordering. These are unit tests, not workflow or packaged-binary proof.
 - Static scenes `update-available` and `update-downloading` cover status, progress, missed-install warning, and Settings presentation. `stress_180_cards_and_native_menus` does not prove update UI.
 
 ## Left out

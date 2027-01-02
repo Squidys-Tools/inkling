@@ -20,7 +20,7 @@ The Inspector uses the open item when detail is open; otherwise it uses the firs
 
 ## Automated coverage
 
-- `cargo test -p inkling-app --test item_text`: OCR/PDF/link text appears in Inspector, stage text is not duplicated, and long text truncates.
+- `cargo test -p inkling-app --test item_text`: injected PDF OCR text appears in Inspector. Link text, suppression when stage body text exists, and the 20,000-character truncation are implemented but not covered by that test; say so when changing them.
 - `cargo test -p inkling-app --test picture_colors`: measured image colors appear as swatches.
 - `cargo test -p inkling-app --test pdf_pages`: PDF stage plus Edit transition; extracted text backend behavior is separate.
 - `cargo test -p inkling-qa --test link_import`: imported folder/tag/note metadata persists and is searchable; inspect its panel presentation live or statically when changing it.

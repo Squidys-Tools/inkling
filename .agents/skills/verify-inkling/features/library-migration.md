@@ -24,7 +24,7 @@ This surface is backend integration coverage, not free-form MCP coverage.
 - `cargo test -p inkling-sync earlier::tests`: adoption, first-launch behavior, original preservation, restore compatibility, files/memberships, and post/video/book link-kind repair.
 - `cargo test -p inkling-sync backup::tests`: backup import also performs link-kind restoration.
 - There is no dedicated current `inkling-server` or `inkling-app` host test for default-library discovery, onboarding completion, or waiting for migration before the first library read; say so when changing that path.
-- `cargo test -p inkling-sync inbox::tests` covers inbox import and is separate from earlier-library migration.
+- `cargo test -p inkling-sync drains_inbox_intent_files_atomically` covers inbox import and is separate from earlier-library migration.
 
 ## Current Windows GNU verification caveat
 

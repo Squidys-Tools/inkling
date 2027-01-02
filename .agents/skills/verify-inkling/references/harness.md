@@ -79,9 +79,13 @@ The fixture then attaches the curated article Markdown to the first active artic
 | `qa_audit` | Audit the live frame for accessibility, duplicate/key warnings, required-key visibility and overlap. Read severities; warnings can exist in a passing doctor. |
 | `qa_get_a11y` | Dump Rune's web accessibility mirror as compact JSON. Path key `p` ends in element keys; `k` is the semantic node kind (such as `button`, `text`, or `heading`), `t` text or label, `g` the HTML tag when present, and `o` the ARIA role when present. `r` is the logical document rectangle `[x, y, width, height]`; scrolling groups carry their scroll translation in `sc`, so subtract it before using a rectangle as viewport coordinates. These are logical points, not PNG pixels. |
 | `qa_diff_png` | Compare two PNGs and return RMSE plus changed-pixel percentage. |
-| `qa_run_suite` | Run the full scenario suite inside the MCP process. Prefer the CLI for broad passes when it completes so the output can go to a dossier; see the current Windows GNU stack caveat in [../features/README.md](../features/README.md). |
+| `qa_run_suite` | Run the full scenario suite inside the MCP process. Prefer the CLI for broad passes so the output can go to a dossier; use MCP when combining the suite with free-form drives in one session. |
 
 `qa_inspect_state` reads SQLite directly. UI mutations write through a FIFO asynchronous persistence task, so the first inspect immediately after a mutation can lag behind visible state. There is no MCP flush, sleep, or wait tool. `qa_advance_time` moves only the animation clock; it does not flush SQLite or advance wall-clock `Instant` timers such as margin-note autosave. Use visible state for immediate proof, inspect SQLite again after another MCP step before treating a count as missing, and use Rust scenarios when exact persistence timing or reload proof matters.
+
+Escape is not always a one-press close while a text field owns input. Inspect state after the first Escape before judging behavior; when proving close, use the feature file's exact expectation or an explicit close control rather than assuming the key reached the modal or detail layer.
+
+Transient card context menus do not appear as a modal in `qa_inspect_state`. Prove them from `qa_get_a11y` and a snapshot, then click or close their keyed rows.
 
 ## Menu IDs and navigation targets
 
@@ -107,7 +111,7 @@ everything shuffle trash onboarding about shortcuts settings capture new-space
 space:<id> item:<id>
 ```
 
-Direct navigation is a state transition, not proof that the user control works. Use a card, sidebar row, menu action, or shortcut for the entry point you changed whenever the harness can reach it.
+Direct navigation is a state transition, not proof that the user control works. It closes modals and clears selection plus focused-card state, so do not use it inside a keyboard-focus recipe. Use a card, sidebar row, menu action, or shortcut for the entry point you changed whenever the harness can reach it.
 
 ## Stable keys
 

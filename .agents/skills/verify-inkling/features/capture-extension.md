@@ -20,7 +20,7 @@ The free-form harness cannot run Chrome or approve a real browser popup. Do not 
 
 - `cargo test -p inkling-server a_browser_extension_connects_saves_and_is_disconnected`: extension-origin request, user approval, one-time token handoff, capture-only permissions, page save, disconnect, and rejection after disconnect.
 - `cargo test -p inkling-app host::tests::a_browser_connects_and_its_saves_show_in_the_open_window`: approval updates the open window, a saved note appears live, and disconnect updates Settings.
-- `cargo test -p inkling-server` also covers loopback auth, CORS, health, capture rate limiting, and token boundaries.
+- `cargo test -p inkling-server` also covers loopback auth and capture-token boundaries. It has no dedicated CORS-header or capture-rate-limit test; say so when changing those paths.
 - `bun test apps/extension` covers the failure ledger, page capture choices, deep-link fallback, loopback transport, and token validation that can run outside Chrome. It has no current popup-rendering test.
 - Static scene `connect-browser` covers the approval prompt presentation.
 

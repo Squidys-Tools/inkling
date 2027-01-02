@@ -27,7 +27,7 @@ Use fixture `demo` for navigation and static scenes plus focused tests for media
 2. Click `detail-next-btn`, then `detail-prev-btn`; inspect item identity changes in underlying visible order.
 3. Open another item from a Similar row or detail navigation, then press Alt+Left and Alt+Right. Inspect history movement rather than list movement.
 4. Press Ctrl/Cmd+[ and Ctrl/Cmd+] and compare their behavior with list stepping. When changing mouse input, run the side-button test below.
-5. Click Back or press Escape/Ctrl/Cmd+W; inspect return to the prior grid scope.
+5. Click Back or press Escape/Ctrl/Cmd+W; inspect return to the prior grid scope. Read mode closes on the first Escape. In a detail text field, the field consumes the first Escape and the second closes detail.
 6. For Trash behavior, use the disposable fixture: click `detail-archive-btn`, inspect detail closes and the toast offers Undo, then restore from Trash.
 7. Snapshot and audit detail in dark and light themes. Static scenes `detail-article` and `detail-note` prove the two principal reading layouts; `site-pdf` proves a preloaded sample PDF stage.
 8. Do not navigate to a nonsense `item:<id>`: current `open_item` ignores missing IDs, so free-form MCP cannot reach the recovery state that way. If changing that fallback, prove it with a focused Rust Runtime state test and record the coverage gap honestly.
