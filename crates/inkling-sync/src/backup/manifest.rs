@@ -64,7 +64,7 @@ pub(crate) struct ExportedSpace {
     pub(crate) updated_at: i64,
 }
 
-/// An item in a Space, or one kept out of a Smart Space.
+/// An item in a Space, or one kept out of a Trail an earlier version saved.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct ExportedMember {
     pub(crate) space_id: String,

@@ -33,10 +33,6 @@ impl InklingApp {
                 card_size: self.library.card_size,
                 ..library
             };
-            // A restored Trail is counted by what its search finds, like the rest.
-            for space in &self.library.spaces {
-                self.request_trail(&space.id);
-            }
             summary
         });
         self.report(outcome);

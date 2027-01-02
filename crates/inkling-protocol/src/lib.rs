@@ -19,8 +19,7 @@ pub use models::{
     AgentSavedStatus, AgentSpace, CapturedItem, CardMetadata, CardPage, CardScope, ExportReport,
     ImportReport, ImportedFrom, ItemContent, ItemDetail, ItemKind, ItemRecord, Job, JobStatus,
     KindCount, LastExport, LastLinkImport, LibraryCard, LibraryChange, LibraryStatus,
-    LinkImportReport, LinkImportUndo, Space, SpaceColor, SpaceKind, SpaceQuery, WebAccess,
-    job_kind,
+    LinkImportReport, LinkImportUndo, Space, SpaceColor, WebAccess, job_kind,
 };
 pub use rpc::{
     AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, AgentFilters, AgentMethod, JSONRPC_VERSION, LibraryMethod,

@@ -3,7 +3,6 @@
 use inkling_app::state::InklingApp;
 use inkling_app::{on_key, root_view};
 use inkling_app_state::demo_library_store;
-use inkling_protocol::SpaceKind;
 use rune::{Env, Key, KeyEvent, Mods, PointerButton, Runtime};
 
 #[test]
@@ -11,14 +10,7 @@ fn a_card_menu_files_the_card_and_closes_on_escape() {
     let mut app = InklingApp::new_empty();
     app.library = demo_library_store();
     let card = app.library.visible_cards(false, None, "")[0].id.clone();
-    let pile = app
-        .library
-        .spaces
-        .iter()
-        .find(|space| space.kind == SpaceKind::Regular)
-        .expect("a demo Pile")
-        .id
-        .clone();
+    let pile = app.library.spaces.first().expect("a demo Pile").id.clone();
     let was_filed = app.all_in_pile(&pile, std::slice::from_ref(&card));
 
     let env = Env {

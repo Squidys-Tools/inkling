@@ -14,6 +14,7 @@ inkling-core = { path = "../inkling-core" }
 inkling-protocol = { path = "../inkling-protocol" }
 sea-orm.workspace = true
 sea-orm-migration.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

@@ -26,7 +26,7 @@ pub mod window;
 
 pub use ai_apps::{AiApp, AiApps};
 pub use app::{DeletedSpace, InklingApp, ToastNotice};
-pub use capture::{CaptureForm, NewSpaceForm, kind_name};
+pub use capture::{CaptureForm, NewSpaceForm};
 pub use card_menu::{CardMenu, SpaceMenu};
 pub use commands::{ALL_COMMANDS, CommandEntry, CommandId, matching_commands};
 pub use filing::{CardDrag, SpaceDrag};

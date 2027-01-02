@@ -74,21 +74,17 @@ export function Spaces({ intoDark = false }: { intoDark?: boolean }) {
     >
       <div ref={copy} {...stylex.props(reveal.hidden, shown && reveal.shown)}>
         <h2 {...stylex.props(type.display, styles.title)}>
-          Trails <em {...stylex.props(type.accent)}>fill themselves.</em>
+          Piles keep <em {...stylex.props(type.accent)}>things together.</em>
         </h2>
         <p {...stylex.props(type.body, styles.lede)}>
-          Save a search once and everything new that matches it shows up on its own. Prefer to pick?
-          A Pile holds exactly what you put in it.
+          Planning a trip or chasing an idea? Put everything for it in one Pile, whatever kind of
+          thing it is. A Pile holds exactly what you put in it.
         </p>
         <div {...stylex.props(styles.query)}>
-          <span {...stylex.props(styles.queryLabel)}>Trail</span>
+          <span {...stylex.props(styles.queryLabel)}>Pile</span>
           <b {...stylex.props(styles.queryWord)}>kyoto</b>
         </div>
-        <ol
-          ref={list}
-          aria-label="Things arriving in the Kyoto Trail"
-          {...stylex.props(styles.feed)}
-        >
+        <ol ref={list} aria-label="Things added to the Kyoto Pile" {...stylex.props(styles.feed)}>
           {recent.map((item) => (
             <li
               key={item.key}
@@ -135,7 +131,7 @@ export function Spaces({ intoDark = false }: { intoDark?: boolean }) {
               {...picture("app/kyotospace", "(max-width: 900px) calc(100vw + 110px), 830px")}
               width={2176}
               height={1360}
-              alt="A Trail called Kyoto, gathering everything about the trip"
+              alt="A Pile called Kyoto, holding everything about the trip"
               loading="lazy"
               {...stylex.props(shot.image)}
             />

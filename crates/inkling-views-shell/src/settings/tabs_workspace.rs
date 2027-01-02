@@ -201,7 +201,7 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
                 )
                 .child(
                     text(format!(
-                        "{} active items · {} Piles and Trails · {}",
+                        "{} active items · {} Piles · {}",
                         s.library.active_count(),
                         s.library.spaces.len(),
                         s.settings.database_size_label

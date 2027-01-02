@@ -1,12 +1,10 @@
-//! Curated editorial demo library seed spanning all 9 card kinds, regular & Smart Spaces,
+//! Curated editorial demo library seed spanning all 9 card kinds, Spaces,
 //! a readable Markdown article with an inline picture, a multi-page sample PDF, color palettes,
 //! a rich X post, a book with its own cover, and a note with tickable to-dos.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use inkling_protocol::{
-    CardMetadata, ItemKind, LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery,
-};
+use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, Space, SpaceColor};
 use serde_json::json;
 
 use crate::state::LibraryStore;
@@ -15,14 +13,14 @@ const DEMO_BASE_TS: i64 = 1_765_000_000_000;
 
 /// Creates a rich, curated editorial demo library spanning all 9 Inkling card kinds.
 ///
-/// Includes regular and Smart Spaces, a readable Markdown article with an inline illustration,
+/// Includes Spaces, a readable Markdown article with an inline illustration,
 /// a real 3-page sample PDF, image color palettes, a rich X post, a covered book, a note with
 /// tickable to-dos, and Trash items.
 #[must_use]
 pub fn demo_library_store() -> LibraryStore {
     let cards = demo_cards();
     let (bodies, articles) = demo_bodies_and_articles();
-    let (spaces, space_members) = demo_spaces_and_members();
+    let (spaces, space_members) = demo_spaces_and_members(&cards);
 
     LibraryStore {
         cards,
@@ -400,83 +398,66 @@ fn demo_bodies_and_articles() -> (HashMap<String, String>, HashMap<String, Strin
     (bodies, articles)
 }
 
-fn demo_spaces_and_members() -> (
-    Vec<Space>,
-    HashMap<String, std::collections::HashSet<String>>,
-) {
-    let spaces = vec![
-        Space {
-            id: "space-design".to_owned(),
-            name: "Design & Craft".to_owned(),
-            color: SpaceColor::Orange,
-            kind: SpaceKind::Regular,
-            query: SpaceQuery::default(),
-            position: 1,
-            created_at: DEMO_BASE_TS,
-            updated_at: DEMO_BASE_TS,
-            item_count: Some(8),
-        },
-        Space {
-            id: "space-reading".to_owned(),
-            name: "Reading Room".to_owned(),
-            color: SpaceColor::Blue,
-            kind: SpaceKind::Smart,
-            query: SpaceQuery {
-                kind: Some(ItemKind::Article.as_str().to_owned()),
-                ..SpaceQuery::default()
-            },
-            position: 2,
-            created_at: DEMO_BASE_TS,
-            updated_at: DEMO_BASE_TS,
-            item_count: None,
-        },
-        Space {
-            id: "space-notes".to_owned(),
-            name: "Field Notes".to_owned(),
-            color: SpaceColor::Green,
-            kind: SpaceKind::Smart,
-            query: SpaceQuery {
-                kind: Some(ItemKind::Note.as_str().to_owned()),
-                ..SpaceQuery::default()
-            },
-            position: 3,
-            created_at: DEMO_BASE_TS,
-            updated_at: DEMO_BASE_TS,
-            item_count: None,
-        },
-        Space {
-            id: "space-quotes".to_owned(),
-            name: "Quotes".to_owned(),
-            color: SpaceColor::Yellow,
-            kind: SpaceKind::Smart,
-            query: SpaceQuery {
-                kind: Some(ItemKind::Quote.as_str().to_owned()),
-                ..SpaceQuery::default()
-            },
-            position: 4,
-            created_at: DEMO_BASE_TS,
-            updated_at: DEMO_BASE_TS,
-            item_count: None,
-        },
+fn demo_spaces_and_members(
+    cards: &[LibraryCard],
+) -> (Vec<Space>, HashMap<String, HashSet<String>>) {
+    let of_kind = |kind: ItemKind| -> HashSet<String> {
+        cards
+            .iter()
+            .filter(|card| card.kind == kind.as_str() && !card.archived)
+            .map(|card| card.id.clone())
+            .collect()
+    };
+    let design = [
+        "demo-article-1",
+        "demo-quote-1",
+        "demo-book-1",
+        "demo-book-2",
+        "demo-image-1",
+        "demo-image-2",
+        "demo-image-3",
+        "demo-pdf-1",
+    ];
+    let piles = [
+        (
+            "space-design",
+            "Design & Craft",
+            SpaceColor::Orange,
+            design.into_iter().map(ToOwned::to_owned).collect(),
+        ),
+        (
+            "space-reading",
+            "Reading Room",
+            SpaceColor::Blue,
+            of_kind(ItemKind::Article),
+        ),
+        (
+            "space-notes",
+            "Field Notes",
+            SpaceColor::Green,
+            of_kind(ItemKind::Note),
+        ),
+        (
+            "space-quotes",
+            "Quotes",
+            SpaceColor::Yellow,
+            of_kind(ItemKind::Quote),
+        ),
     ];
 
+    let mut spaces = Vec::new();
     let mut space_members = HashMap::new();
-    space_members.insert(
-        "space-design".to_owned(),
-        [
-            "demo-article-1",
-            "demo-quote-1",
-            "demo-book-1",
-            "demo-book-2",
-            "demo-image-1",
-            "demo-image-2",
-            "demo-image-3",
-            "demo-pdf-1",
-        ]
-        .into_iter()
-        .map(ToOwned::to_owned)
-        .collect(),
-    );
-
+    for ((id, name, color, members), position) in piles.into_iter().zip(1..) {
+        spaces.push(Space {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            color,
+            position,
+            created_at: DEMO_BASE_TS,
+            updated_at: DEMO_BASE_TS,
+            item_count: None,
+        });
+        space_members.insert(id.to_owned(), members);
+    }
     (spaces, space_members)
 }

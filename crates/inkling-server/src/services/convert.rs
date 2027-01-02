@@ -10,8 +10,7 @@ use inkling_jobs::files::FileError;
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::{
     CardMetadata, CardScope, ItemDetail, ItemKind, Job, JobStatus, KindCount, LibraryCard,
-    LibraryChange, LibraryError, SimilarityBy, Space, SpaceColor, SpaceKind, SpaceQuery, WebAccess,
-    constant_time_eq,
+    LibraryChange, LibraryError, SimilarityBy, Space, SpaceColor, WebAccess, constant_time_eq,
 };
 use inkling_search::SearchError;
 use inkling_sync::SyncError;
@@ -223,20 +222,13 @@ pub fn pb_space(space: Space) -> pb::Space {
         SpaceColor::Purple => pb::SpaceColor::SPACE_COLOR_PURPLE,
         SpaceColor::Yellow => pb::SpaceColor::SPACE_COLOR_YELLOW,
     });
-    let kind = EnumValue::Known(match space.kind {
-        SpaceKind::Smart => pb::SpaceKind::SPACE_KIND_SMART,
-        SpaceKind::Regular => pb::SpaceKind::SPACE_KIND_REGULAR,
-    });
     pb::Space {
         id: space.id,
         name: space.name,
         color,
-        query: MessageField::some(pb::SpaceQuery {
-            text: space.query.text,
-            kind: space.query.kind,
-            ..Default::default()
-        }),
-        kind,
+        // The contract still has saved searches, which no Space is any more.
+        query: MessageField::some(pb::SpaceQuery::default()),
+        kind: EnumValue::Known(pb::SpaceKind::SPACE_KIND_REGULAR),
         position: space.position,
         created_at: space.created_at,
         updated_at: space.updated_at,
@@ -257,14 +249,6 @@ pub fn from_pb_space_color(color: EnumValue<pb::SpaceColor>) -> Option<SpaceColo
     }
 }
 
-pub fn from_pb_space_kind(kind: EnumValue<pb::SpaceKind>) -> Option<SpaceKind> {
-    match kind.as_known()? {
-        pb::SpaceKind::SPACE_KIND_SMART => Some(SpaceKind::Smart),
-        pb::SpaceKind::SPACE_KIND_REGULAR => Some(SpaceKind::Regular),
-        pb::SpaceKind::SPACE_KIND_UNSPECIFIED => None,
-    }
-}
-
 /// Converts a vector of spaces into protobuf representations with exact preallocated capacity.
 pub fn pb_spaces(spaces: Vec<Space>) -> Vec<pb::Space> {
     let mut out = Vec::with_capacity(spaces.len());
@@ -272,23 +256,6 @@ pub fn pb_spaces(spaces: Vec<Space>) -> Vec<pb::Space> {
         out.push(pb_space(space));
     }
     out
-}
-
-pub fn from_pb_space_query(query: Option<&pb::SpaceQuery>) -> Option<SpaceQuery> {
-    let q = query?;
-    Some(SpaceQuery {
-        text: q.text.clone(),
-        kind: q.kind.clone(),
-    })
-}
-
-/// Converts an owned protobuf `SpaceQuery` without cloning its `text` or `kind` fields.
-pub fn from_pb_space_query_owned(query: Option<pb::SpaceQuery>) -> Option<SpaceQuery> {
-    let q = query?;
-    Some(SpaceQuery {
-        text: q.text,
-        kind: q.kind,
-    })
 }
 
 pub fn from_pb_card_scope(scope: Option<&pb::CardScope>) -> CardScope {
@@ -424,27 +391,12 @@ mod tests {
     }
 
     #[test]
-    fn preallocates_pb_spaces_and_moves_owned_space_query() {
-        let query = from_pb_space_query_owned(Some(pb::SpaceQuery {
-            text: Some("rust".to_owned()),
-            kind: Some("article".to_owned()),
-            ..Default::default()
-        }))
-        .expect("query");
-        assert_eq!(query.text.as_deref(), Some("rust"));
-        assert_eq!(query.kind.as_deref(), Some("article"));
-        assert!(from_pb_space_query_owned(None).is_none());
-
+    fn preallocates_pb_spaces_that_are_all_regular() {
         let input = vec![
             Space {
                 id: "s1".to_owned(),
                 name: "Reading".to_owned(),
                 color: SpaceColor::Blue,
-                query: SpaceQuery {
-                    text: None,
-                    kind: None,
-                },
-                kind: SpaceKind::Regular,
                 position: 0,
                 created_at: 1,
                 updated_at: 2,
@@ -454,8 +406,6 @@ mod tests {
                 id: "s2".to_owned(),
                 name: "Articles".to_owned(),
                 color: SpaceColor::Green,
-                query,
-                kind: SpaceKind::Smart,
                 position: 1,
                 created_at: 4,
                 updated_at: 5,
@@ -467,5 +417,9 @@ mod tests {
         assert!(out.capacity() >= 2);
         assert_eq!(out[0].id, "s1");
         assert_eq!(out[1].id, "s2");
+        assert_eq!(
+            out[1].kind.as_known(),
+            Some(pb::SpaceKind::SPACE_KIND_REGULAR)
+        );
     }
 }

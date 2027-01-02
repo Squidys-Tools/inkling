@@ -9,8 +9,8 @@ use connectrpc::{
 use inkling_jobs::files::{NewFile, save_file};
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, ItemKind, SpaceKind};
-use inkling_search::{SearchOptions, search_library, space_page};
+use inkling_protocol::{AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, ItemKind};
+use inkling_search::{SearchOptions, search_library};
 
 #[derive(Debug, Clone)]
 pub struct AgentServiceImpl {
@@ -141,15 +141,12 @@ impl pb::AgentService for AgentServiceImpl {
             .map_or(CardScope::Active {}, |space_id| CardScope::Space {
                 space_id,
             });
-        let page = space_page(
-            &self.state.db,
-            Some(&self.state.embedder),
-            &scope,
-            req.cursor.as_deref(),
-            limit,
-        )
-        .await
-        .map_err(search_err)?;
+        let page = self
+            .state
+            .db
+            .list_cards(&scope, req.cursor.as_deref(), limit)
+            .await
+            .map_err(db_err)?;
         Response::ok(pb::AgentListResponse {
             items: convert_cards_to_agent_summaries(page.cards),
             next: page.next,
@@ -284,7 +281,7 @@ impl pb::AgentService for AgentServiceImpl {
             spaces.push(pb::AgentSpace {
                 id: s.id,
                 name: s.name,
-                smart: s.kind == SpaceKind::Smart,
+                smart: false,
                 item_count: s.item_count,
                 ..Default::default()
             });

@@ -30,10 +30,10 @@ One runner process owns one MCP server. Starting a second `qa_start_session` in 
 |---|---|---|
 | `empty` | 0 active items, 0 archived items, 0 Spaces, route `Everything` | capture creation, empty states |
 | `demo` | 14 active items, 1 archived item, 4 Spaces | ordinary library workflows |
-| `stress` | 180 active notes, 6 Smart Spaces named `Collection 1` through `Collection 6`; every body contains a token `zebra<i>` | scrolling, layout, selection and search volume |
+| `stress` | 180 active notes, 6 Piles named `Collection 1` through `Collection 6`, each holding every note; every body contains a token `zebra<i>` | scrolling, layout, selection and search volume |
 | `fault` | the demo seed plus the error banner `Background capture service unavailable (simulated QA fault).` | error banner and sad Blot states |
 
-The demo Spaces are one regular Pile, `Design & Craft`, and three Trails: `Reading Room` (articles), `Field Notes` (notes), and `Quotes` (quotes). Its active titles are:
+The demo Piles are `Design & Craft`, `Reading Room` (articles), `Field Notes` (notes), and `Quotes` (quotes). Its active titles are:
 
 - `Tools for Quiet Thought: Designing Software That Stays Out of the Way`
 - `Kiyomizu-dera wooden hall, Kyoto`
@@ -117,9 +117,9 @@ Keys come from current source. Use `qa_get_a11y` when a click reports `element n
 
 ```text
 inkling-root workspace-topbar workspace-topbar-root search-bar-pill search-input search-clear-btn
-command-palette-list command-item-<CommandId> kind-filter-bar filter-chip-<KindFilter> save-as-trail-btn
+command-palette-list command-item-<CommandId> kind-filter-bar filter-chip-<KindFilter>
 inkling-sidebar sidebar-header sidebar-toggle sidebar-grip inspector-grip sidebar-add-btn
-sidebar-new-space-btn sidebar-new-trail-btn sidebar-spaces-list sidebar-trails-list sidebar-goo-jobs sidebar-error-banner sidebar-error-dismiss
+sidebar-new-space-btn sidebar-spaces-list sidebar-goo-jobs sidebar-error-banner sidebar-error-dismiss
 sidebar-update sidebar-update-card sidebar-update-cancel
 nav-everything nav-shuffle nav-trash nav-settings nav-space-<space id>
 space-menu space-menu-up space-menu-down space-menu-shuffle
@@ -136,10 +136,8 @@ capture-note-title capture-note-body capture-quote-text capture-quote-attributio
 capture-url-input capture-url-title capture-import-urls capture-import-file-btn
 capture-footer capture-untitled-btn capture-cancel-btn capture-submit-btn
 new-space-modal new-space-close-btn new-space-name-input new-space-validation-error
-new-space-smart-fields new-space-smart-text new-space-footer new-space-cancel-btn new-space-submit-btn
-space-kind-Regular space-kind-Smart space-color-<SpaceColor>
-smart-kind-Any smart-kind-Article smart-kind-Note smart-kind-Quote smart-kind-Image
-smart-kind-PDF smart-kind-Book smart-kind-Video smart-kind-File
+new-space-footer new-space-cancel-btn new-space-submit-btn
+space-color-<SpaceColor>
 ```
 
 ### Library grid, cards, and selection
@@ -149,12 +147,11 @@ library-scroll library-grid-container library-masonry masonry-lane-<n> library-a
 card-<item id> card-select-<item id> card-date-<item id> picture-<library picture path>
 card-menu card-menu-open card-menu-open-link card-menu-pile-<space id> card-menu-archive
 card-menu-copy-link card-menu-copy-image card-menu-show-file card-menu-delete
-card-menu-trail-remove card-menu-trail-add-<space id>
 empty-clear-search empty-clear-filter empty-untitled-note-btn empty-new-note space-empty-root
 samples-banner samples-remove-btn samples-dismiss-btn
 trash-banner trash-restore-all-btn trash-empty-btn
 space-bar-color-<SpaceColor> space-rename-input space-rename-btn space-delete-btn
-space-header-bar space-smart-query-row space-query-input space-query-save-btn space-query-matching
+space-header-bar
 selection-bar selection-pile-btn selection-pile-<space id> selection-unpile-btn
 selection-copy-btn selection-archive-btn selection-clear-btn
 ```

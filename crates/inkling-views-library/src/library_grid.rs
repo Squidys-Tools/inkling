@@ -3,10 +3,10 @@
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
 use crate::detail::web_link;
 use inkling_app_state::{
-    CaptureTab, CardPlace, DeleteTarget, InklingApp, KindFilter, Route, ToastNotice, kind_name,
+    CaptureTab, CardPlace, DeleteTarget, InklingApp, KindFilter, Route, ToastNotice,
 };
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
-use inkling_protocol::{SpaceColor, SpaceKind};
+use inkling_protocol::SpaceColor;
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, space_dot};
 use rune::{El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Menu, MenuItem, TextInput};
@@ -92,31 +92,15 @@ fn searched(s: &InklingApp) -> Option<&str> {
     (!query.is_empty() && !query.starts_with('>')).then_some(query)
 }
 
-/// How many the search found, and the way to keep it as a Trail.
+/// How many the search found.
 fn search_row(query: &str, found: usize, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let results = if found == 1 { "result" } else { "results" };
-    row()
-        .key("search-row")
-        .w_full()
-        .items_center()
-        .justify_between()
-        .gap(12.0)
-        .child(
-            text(format!("{found} {results} for “{query}”"))
-                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
-                .color(t.muted),
-        )
-        .child(save_as_trail_button(k))
-}
-
-fn save_as_trail_button(k: &Kit) -> El {
-    Button::new("Save as Trail")
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Regular)
-        .on_press(InklingApp::save_search_as_trail)
-        .build(k)
-        .key("save-as-trail-btn")
+    row().key("search-row").w_full().child(
+        text(format!("{found} {results} for “{query}”"))
+            .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+            .color(t.muted),
+    )
 }
 
 fn empty_library_view(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
@@ -127,16 +111,11 @@ fn empty_library_view(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
             .on_press(|app: &mut InklingApp| app.clear_search())
             .build(k)
             .key("empty-clear-search");
-        let mut ways = row().items_center().gap(10.0).child(clear);
-        // A search that finds nothing yet can still be followed.
-        if !is_trash {
-            ways = ways.child(save_as_trail_button(k));
-        }
         return empty_state(
             &icons::SEARCH,
             "No matches found",
             format!("Nothing in this view matches “{query}”."),
-            Some(ways),
+            Some(clear),
             k,
         );
     }
@@ -187,11 +166,6 @@ fn empty_library_view(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
     if let Route::Space(ref sid) = s.route
         && let Some(space) = s.library.space_by_id(sid)
     {
-        let empty_subtitle = if space.kind == SpaceKind::Smart {
-            "No items match this Trail filter yet. Adjust the filter above or capture new items."
-        } else {
-            "Assign items from the Inspector or capture something new."
-        };
         return col()
             .key("space-empty-root")
             .w_full()
@@ -203,7 +177,7 @@ fn empty_library_view(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
             .child(empty_state(
                 &icons::EVERYTHING,
                 format!("“{}” is empty", space.name),
-                empty_subtitle,
+                "Assign items from the Inspector or capture something new.",
                 Some(empty_cta),
                 k,
             ));
@@ -386,7 +360,6 @@ fn trash_banner(visible_count: usize, k: &Kit) -> El {
 
 fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    let kind = kind_name(space.kind);
     let sid_delete = space.id.clone();
     // Each swatch keeps a 24×24 hit target; only the active one draws a ring.
     let mut swatches = row().items_center().gap(2.0);
@@ -402,7 +375,7 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
             row()
                 .key(format!("space-bar-color-{color:?}"))
                 .role("radio")
-                .label(format!("Set {kind} color {}", color.as_str()))
+                .label(format!("Set Pile color {}", color.as_str()))
                 .checked(active)
                 .focusable(true)
                 .size(24.0, 24.0)
@@ -420,8 +393,8 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
         .child(space_dot(space.color, 10.0, k))
         .child(
             TextInput::new(&s.space_rename)
-                .label(format!("{kind} name"))
-                .placeholder(format!("{kind} name…"))
+                .label("Pile name")
+                .placeholder("Pile name…")
                 .width(Some(240.0))
                 .on_edit(|app: &mut InklingApp| &mut app.space_rename)
                 .build(k)
@@ -442,7 +415,7 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
         .child(swatches)
         .child(el().w(1.0).h(16.0).fill(t.border))
         .child(
-            Button::new(format!("Delete {kind}"))
+            Button::new("Delete Pile")
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Regular)
                 .on_press(move |app: &mut InklingApp| app.delete_space(&sid_delete))
@@ -450,80 +423,20 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
                 .key("space-delete-btn"),
         );
 
-    let mut bar = col().key("space-header-bar").w_full().gap(12.0).child(
-        row()
-            .w_full()
-            .items_center()
-            .justify_between()
-            .gap(16.0)
-            .child(identity)
-            .child(controls),
-    );
-
-    if space.kind == SpaceKind::Smart {
-        bar = bar.child(smart_space_query_row(s, space, k));
-    }
-
-    bar.child(hairline(k))
-}
-
-/// The Trail's search, edited where it is shown: Enter or clicking away saves it and
-/// Escape puts the saved one back.
-fn smart_space_query_row(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
-    let t = k.ext::<InklingTokens>();
-    let mut line = row()
-        .key("space-smart-query-row")
+    col()
+        .key("space-header-bar")
         .w_full()
-        .items_center()
-        .gap(10.0)
+        .gap(12.0)
         .child(
-            text("Search")
-                .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
-                .color(t.muted),
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(16.0)
+                .child(identity)
+                .child(controls),
         )
-        .child(
-            TextInput::new(&s.space_smart_query)
-                .label("Trail search")
-                .placeholder("Add a search")
-                .width(Some(320.0))
-                .on_edit(|app: &mut InklingApp| &mut app.space_smart_query)
-                .on_submit(|app: &mut InklingApp, tx: &mut Tx| {
-                    app.update_active_smart_space_query();
-                    tx.blur();
-                })
-                .on_blur(|app: &mut InklingApp, _: &mut Tx| app.update_active_smart_space_query())
-                .on_key(|app: &mut InklingApp, ev, tx| {
-                    if ev.key != rune::Key::Escape {
-                        return false;
-                    }
-                    app.reset_trail_search();
-                    tx.blur();
-                    true
-                })
-                .build(k)
-                .key("space-query-input"),
-        )
-        .child(
-            Button::new("Save search")
-                .variant(ButtonVariant::Neutral)
-                .control_size(ControlSize::Regular)
-                .on_press(InklingApp::update_active_smart_space_query)
-                .build(k)
-                .key("space-query-save-btn"),
-        );
-    if space.query.text.is_none() {
-        let matching = space.query.kind.as_deref().map_or_else(
-            || "Matching by its name".to_owned(),
-            |kind| format!("Matching every {kind}"),
-        );
-        line = line.child(
-            text(matching)
-                .key("space-query-matching")
-                .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
-                .color(t.muted),
-        );
-    }
-    line
+        .child(hairline(k))
 }
 
 fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit, layer: &mut Vec<El>) -> El {
@@ -587,12 +500,7 @@ fn picked(s: &InklingApp) -> Vec<String> {
 
 /// Add to Pile, and inside a Pile, Remove from Pile.
 fn pile_actions(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Vec<El> {
-    let piles = s
-        .library
-        .spaces
-        .iter()
-        .filter(|space| space.kind == SpaceKind::Regular)
-        .collect::<Vec<_>>();
+    let piles = &s.library.spaces;
     let mut actions = Vec::new();
     if !piles.is_empty() {
         let trigger = Button::new("Add to Pile")
@@ -606,7 +514,7 @@ fn pile_actions(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Vec<El> {
             .trigger(trigger)
             .open(s.pile_picker_open)
             .on_close(|app: &mut InklingApp| app.pile_picker_open = false);
-        for pile in &piles {
+        for pile in piles {
             let pile_id = pile.id.clone();
             menu = menu.item(
                 MenuItem::new(pile.name.clone())

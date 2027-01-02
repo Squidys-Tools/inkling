@@ -1,24 +1,15 @@
-//! Dragging cards onto Piles, and putting Piles and Trails in order.
+//! Dragging cards onto Piles, and putting Piles in order.
 
 use inkling_app::state::InklingApp;
 use inkling_app::{on_key, root_view};
 use inkling_app_state::demo_library_store;
-use inkling_protocol::SpaceKind;
 use rune::{Env, Key, KeyEvent, Mods, PointerButton, Runtime};
 
 fn app() -> Runtime<InklingApp> {
     let mut app = InklingApp::new_empty();
     app.library = demo_library_store();
-    // The demo library has one Pile, and reordering needs two.
-    let pile = app
-        .library
-        .spaces
-        .iter()
-        .find(|s| s.kind == SpaceKind::Regular);
-    let mut second = pile.expect("a demo Pile").clone();
-    "second-pile".clone_into(&mut second.id);
-    "Second".clone_into(&mut second.name);
-    app.library.spaces.push(second);
+    // Two are enough to reorder.
+    app.library.spaces.truncate(2);
     let env = Env {
         system_dark: false,
         scale: 1.0,
@@ -35,9 +26,8 @@ fn frame(rt: &mut Runtime<InklingApp>) {
     rt.frame(1.0 / 60.0);
 }
 
-fn of_kind(app: &InklingApp, kind: SpaceKind) -> Vec<String> {
-    let spaces = app.library.spaces.iter().filter(|s| s.kind == kind);
-    spaces.map(|s| s.id.clone()).collect()
+fn piles(app: &InklingApp) -> Vec<String> {
+    app.library.spaces.iter().map(|s| s.id.clone()).collect()
 }
 
 fn click(rt: &mut Runtime<InklingApp>, key: &str, button: PointerButton) {
@@ -74,7 +64,7 @@ fn key(key: Key, alt: bool) -> KeyEvent {
 #[test]
 fn dragging_a_card_onto_a_pile_files_it_and_never_takes_it_out() {
     let mut rt = app();
-    let pile = of_kind(&rt.state, SpaceKind::Regular)[0].clone();
+    let pile = piles(&rt.state)[0].clone();
     let card = rt
         .state
         .library
@@ -97,35 +87,27 @@ fn dragging_a_card_onto_a_pile_files_it_and_never_takes_it_out() {
 }
 
 #[test]
-fn rows_move_by_drag_by_menu_and_by_keyboard_within_their_kind() {
+fn piles_move_by_drag_by_menu_and_by_keyboard() {
     let mut rt = app();
-    let piles = of_kind(&rt.state, SpaceKind::Regular);
-    let trails = of_kind(&rt.state, SpaceKind::Smart);
-    let (first, second) = (piles[0].clone(), piles[1].clone());
+    let before = piles(&rt.state);
+    let (first, second) = (before[0].clone(), before[1].clone());
     let row = |id: &str| format!("nav-space-{id}");
 
     drag(&mut rt, &row(&second), &row(&first));
-    assert_eq!(of_kind(&rt.state, SpaceKind::Regular)[0], second);
-
-    drag(&mut rt, &row(&first), &row(&trails[0]));
-    assert_eq!(
-        of_kind(&rt.state, SpaceKind::Smart),
-        trails,
-        "a Pile does not land among the Trails"
-    );
+    assert_eq!(piles(&rt.state)[0], second);
 
     click(&mut rt, &row(&first), PointerButton::Secondary);
     assert!(rt.find("space-menu-up").is_some());
     click(&mut rt, "space-menu-up", PointerButton::Primary);
-    assert_eq!(of_kind(&rt.state, SpaceKind::Regular)[0], first);
+    assert_eq!(piles(&rt.state)[0], first);
     assert!(rt.state.space_menu.is_none());
 
     // A click opens the Pile and leaves its row focused, so the keys go to it.
     click(&mut rt, &row(&first), PointerButton::Primary);
     rt.key(key(Key::Down, true));
     frame(&mut rt);
-    assert_eq!(of_kind(&rt.state, SpaceKind::Regular)[1], first);
+    assert_eq!(piles(&rt.state)[1], first);
     rt.key(key(Key::Up, true));
     frame(&mut rt);
-    assert_eq!(of_kind(&rt.state, SpaceKind::Regular)[0], first);
+    assert_eq!(piles(&rt.state)[0], first);
 }

@@ -7,7 +7,7 @@ pub enum Route {
     /// All active (non-archived) items in the library.
     #[default]
     Everything,
-    /// Items belonging to a specific regular or smart Space.
+    /// Items belonging to a specific Space.
     Space(String),
     /// Shuffle rediscovery deck.
     Shuffle,

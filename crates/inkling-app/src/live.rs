@@ -105,16 +105,8 @@ impl Batch {
             events.push(BackendEvent::Removed(self.removed));
         }
         if self.spaces {
-            let SpaceSnapshot {
-                spaces,
-                members,
-                excluded,
-            } = snapshot_spaces(db).await?;
-            events.push(BackendEvent::Spaces {
-                spaces,
-                members,
-                excluded,
-            });
+            let SpaceSnapshot { spaces, members } = snapshot_spaces(db).await?;
+            events.push(BackendEvent::Spaces { spaces, members });
         }
         Ok(events)
     }

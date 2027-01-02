@@ -3,13 +3,10 @@
 use super::sanitize::{sanitized_internal_error, sanitized_invalid_params};
 use crate::params::Narrow;
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone as _};
-use inkling_ai::Embedder;
 use inkling_db::LibraryDb;
 use inkling_protocol::{CardPage, CardScope, ItemKind, LibraryCard};
-use inkling_search::spaces::space_page;
 use rmcp::ErrorData as McpError;
 use std::collections::HashSet;
-use std::sync::Arc;
 
 /// The most cards read from the library at a time.
 const PAGE: u32 = 200;
@@ -24,11 +21,7 @@ pub(super) struct Filter {
 }
 
 impl Filter {
-    pub(super) async fn read(
-        db: &LibraryDb,
-        embedder: &Arc<dyn Embedder>,
-        narrow: &Narrow,
-    ) -> Result<Self, McpError> {
+    pub(super) async fn read(db: &LibraryDb, narrow: &Narrow) -> Result<Self, McpError> {
         let given = |value: &Option<String>| {
             value
                 .as_deref()
@@ -40,7 +33,7 @@ impl Filter {
         let since = given(&narrow.since).map(|day| parse_time(&day, false));
         let until = given(&narrow.until).map(|day| parse_time(&day, true));
         let members = match given(&narrow.space) {
-            Some(space) => Some(members(db, embedder, &space).await?),
+            Some(space) => Some(members(db, &space).await?),
             None => None,
         };
         Ok(Self {
@@ -112,12 +105,8 @@ impl Filter {
     }
 }
 
-/// What the Space called `wanted` holds; a Trail's search is run.
-async fn members(
-    db: &LibraryDb,
-    embedder: &Arc<dyn Embedder>,
-    wanted: &str,
-) -> Result<HashSet<String>, McpError> {
+/// What the Space called `wanted` holds.
+async fn members(db: &LibraryDb, wanted: &str) -> Result<HashSet<String>, McpError> {
     let spaces = db
         .list_spaces()
         .await
@@ -140,7 +129,8 @@ async fn members(
     let mut ids = HashSet::new();
     let mut at: Option<String> = None;
     loop {
-        let page = space_page(db, Some(embedder), &scope, at.as_deref(), PAGE)
+        let page = db
+            .list_cards(&scope, at.as_deref(), PAGE)
             .await
             .map_err(|e| sanitized_internal_error(&e))?;
         ids.extend(page.cards.into_iter().map(|card| card.id));

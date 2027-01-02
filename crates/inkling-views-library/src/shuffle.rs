@@ -1,7 +1,7 @@
 //! Shuffle: one saved item at a time from a short random run.
 
 use crate::cards::card_title;
-use inkling_protocol::{ItemKind, LibraryCard, SpaceKind};
+use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, kind_eyebrow};
 use rune::{El, SurfaceFit, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Menu, MenuItem};
@@ -290,12 +290,7 @@ fn control_bar(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> El {
 
 /// Files the item in a Pile, or takes it out; each row says which.
 fn pile_menu(s: &InklingApp, item: &str, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
-    let piles: Vec<_> = s
-        .library
-        .spaces
-        .iter()
-        .filter(|space| space.kind == SpaceKind::Regular)
-        .collect();
+    let piles = &s.library.spaces;
     if piles.is_empty() {
         return None;
     }

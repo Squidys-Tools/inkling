@@ -1,6 +1,6 @@
 use crate::LibraryDb;
+use inkling_protocol::SpaceColor;
 use inkling_protocol::rpc::{CreateNoteInput, CreateSpaceInput, UpdateSpaceInput};
-use inkling_protocol::{SpaceColor, SpaceKind, SpaceQuery};
 
 #[tokio::test]
 async fn spaces_lifecycle_keeps_items_and_restores_atomically() {
@@ -19,8 +19,6 @@ async fn spaces_lifecycle_keeps_items_and_restores_atomically() {
         .create_space(CreateSpaceInput {
             name: "Reading".to_owned(),
             color: Some(SpaceColor::Green),
-            query: None,
-            kind: Some(SpaceKind::Regular),
         })
         .await
         .expect("s1");
@@ -28,11 +26,6 @@ async fn spaces_lifecycle_keeps_items_and_restores_atomically() {
         .create_space(CreateSpaceInput {
             name: "Videos".to_owned(),
             color: Some(SpaceColor::Purple),
-            query: Some(SpaceQuery {
-                text: None,
-                kind: Some("Video".to_owned()),
-            }),
-            kind: Some(SpaceKind::Smart),
         })
         .await
         .expect("s2");
@@ -84,20 +77,9 @@ async fn delete_space_and_remove_items_from_space_are_idempotent_on_absent_ids()
         .create_space(CreateSpaceInput {
             name: "Regular".to_owned(),
             color: None,
-            query: None,
-            kind: Some(SpaceKind::Regular),
         })
         .await
         .expect("regular");
-    let smart = db
-        .create_space(CreateSpaceInput {
-            name: "Smart".to_owned(),
-            color: None,
-            query: None,
-            kind: Some(SpaceKind::Smart),
-        })
-        .await
-        .expect("smart");
     let note = db
         .create_note(CreateNoteInput {
             title: Some("Item".to_owned()),
@@ -129,23 +111,6 @@ async fn delete_space_and_remove_items_from_space_are_idempotent_on_absent_ids()
         db.remove_items_from_space(&regular.id, std::slice::from_ref(&note.detail.id))
             .await
             .expect("second remove regular")
-            .len(),
-        0
-    );
-
-    // Smart space ignores absent item IDs instead of triggering a foreign-key error.
-    let removed_smart = db
-        .remove_items_from_space(
-            &smart.id,
-            &["missing-item".to_owned(), note.detail.id.clone()],
-        )
-        .await
-        .expect("remove smart");
-    assert_eq!(removed_smart, vec![note.detail.id.clone()]);
-    assert_eq!(
-        db.remove_items_from_space(&smart.id, std::slice::from_ref(&note.detail.id))
-            .await
-            .expect("second remove smart")
             .len(),
         0
     );
@@ -202,8 +167,6 @@ async fn list_spaces_and_update_space_count_only_active_items_via_sql_join() {
         .create_space(CreateSpaceInput {
             name: "Populated".to_owned(),
             color: Some(SpaceColor::Blue),
-            query: None,
-            kind: Some(SpaceKind::Regular),
         })
         .await
         .expect("reg_populated");
@@ -211,20 +174,9 @@ async fn list_spaces_and_update_space_count_only_active_items_via_sql_join() {
         .create_space(CreateSpaceInput {
             name: "Empty".to_owned(),
             color: Some(SpaceColor::Green),
-            query: None,
-            kind: Some(SpaceKind::Regular),
         })
         .await
         .expect("reg_empty");
-    let smart = db
-        .create_space(CreateSpaceInput {
-            name: "Smart".to_owned(),
-            color: Some(SpaceColor::Purple),
-            query: None,
-            kind: Some(SpaceKind::Smart),
-        })
-        .await
-        .expect("smart");
 
     db.add_many_to_space(
         &reg_populated.id,
@@ -234,20 +186,17 @@ async fn list_spaces_and_update_space_count_only_active_items_via_sql_join() {
     .expect("add");
 
     let spaces = db.list_spaces().await.expect("list_spaces");
-    assert_eq!(spaces.len(), 3);
+    assert_eq!(spaces.len(), 2);
     assert_eq!(spaces[0].id, reg_populated.id);
     assert_eq!(spaces[0].item_count, Some(2));
     assert_eq!(spaces[1].id, reg_empty.id);
     assert_eq!(spaces[1].item_count, Some(0));
-    assert_eq!(spaces[2].id, smart.id);
-    assert_eq!(spaces[2].item_count, None);
 
     let updated = db
         .update_space(UpdateSpaceInput {
             id: reg_populated.id.clone(),
             name: Some("Populated Renamed".to_owned()),
             color: None,
-            query: None,
             position: None,
         })
         .await
@@ -256,7 +205,7 @@ async fn list_spaces_and_update_space_count_only_active_items_via_sql_join() {
 }
 
 #[tokio::test]
-async fn batch_space_membership_preserves_order_clears_exclusions_and_is_idempotent() {
+async fn batch_space_membership_preserves_order_and_is_idempotent() {
     let db = LibraryDb::open_in_memory().await.expect("open");
     let mut ids = Vec::new();
     for idx in 0..5 {
@@ -275,8 +224,6 @@ async fn batch_space_membership_preserves_order_clears_exclusions_and_is_idempot
         .create_space(CreateSpaceInput {
             name: "BatchReg".to_owned(),
             color: None,
-            query: None,
-            kind: Some(SpaceKind::Regular),
         })
         .await
         .expect("reg");

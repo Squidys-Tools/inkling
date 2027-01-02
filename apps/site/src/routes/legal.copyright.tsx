@@ -7,7 +7,7 @@ export const Route = createFileRoute("/legal/copyright")({
     seo({
       title: "Copyright & Takedown Policy · inkling",
       description:
-        "How to submit copyright takedown notices and counter-notices for Inkling Cloud and shared Piles and Trails.",
+        "How to submit copyright takedown notices and counter-notices for Inkling Cloud and shared Piles.",
       path: "/legal/copyright",
     }),
   component: Copyright,

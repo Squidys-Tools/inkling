@@ -1,11 +1,11 @@
 //! Quick Capture and New Space form submission handlers on [`InklingApp`].
 
 use inkling_core::url_key;
-use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, Space, SpaceKind, SpaceQuery};
+use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, Space};
 use uuid::Uuid;
 
 use super::app::ALREADY_SAVED;
-use super::{CaptureTab, InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
+use super::{CaptureTab, InklingApp, Route, ToastNotice, now_epoch_ms};
 
 pub(super) fn validate_http_url(raw: &str) -> Option<(String, String)> {
     let trimmed = raw.trim();
@@ -103,7 +103,7 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.create_note(&card, &body);
         }
-        let active_space = self.active_regular_space_id();
+        let active_space = self.active_space_id();
         self.library.bodies.insert(id.clone(), body);
         self.library.cards.insert(0, card);
         if let Some(sid) = active_space {
@@ -143,7 +143,7 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.create_quote(&card, &quote);
         }
-        let active_space = self.active_regular_space_id();
+        let active_space = self.active_space_id();
         self.library.bodies.insert(id.clone(), quote);
         self.library.cards.insert(0, card);
         if let Some(sid) = active_space {
@@ -189,7 +189,7 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.capture_url(&card, typed_title);
         }
-        let active_space = self.active_regular_space_id();
+        let active_space = self.active_space_id();
         self.library.cards.insert(0, card);
         if let Some(sid) = active_space {
             self.assign_item_to_space(&sid, &id);
@@ -220,7 +220,7 @@ impl InklingApp {
         {
             self.set_item_archived(&id, false);
         }
-        if let Some(pile) = self.active_regular_space_id() {
+        if let Some(pile) = self.active_space_id() {
             self.assign_item_to_space(&pile, &id);
         }
         self.capture.reset();
@@ -244,7 +244,7 @@ impl InklingApp {
             );
             return;
         }
-        let active_space = self.active_regular_space_id();
+        let active_space = self.active_space_id();
         self.capture.reset();
         self.modal = None;
         self.apply_import(plan, active_space.as_deref());
@@ -253,12 +253,10 @@ impl InklingApp {
     /// Creates a new Space from `self.new_space`.
     pub fn submit_new_space(&mut self) {
         let name = self.new_space.name.text.trim().to_owned();
-        let kind = kind_name(self.new_space.kind);
         if name.is_empty() {
-            self.new_space.validation_error = Some(format!("Give this {kind} a name."));
+            self.new_space.validation_error = Some("Give this Pile a name.".to_owned());
             return;
         }
-        let kind = super::kind_name(self.new_space.kind);
         if self
             .library
             .spaces
@@ -266,35 +264,16 @@ impl InklingApp {
             .any(|sp| sp.name.eq_ignore_ascii_case(&name))
         {
             self.new_space.validation_error =
-                Some(format!("A {kind} named “{name}” already exists."));
+                Some(format!("A Pile named “{name}” already exists."));
             return;
         }
         let now = now_epoch_ms();
-        let query_text = self.new_space.smart_text.text.trim().to_owned();
-        if self.new_space.kind == SpaceKind::Smart
-            && self.new_space.smart_kind.is_none()
-            && query_text.is_empty()
-        {
-            self.new_space.validation_error =
-                Some("Trails need a keyword query or an item type filter.".to_owned());
-            return;
-        }
-        let query = if self.new_space.kind == SpaceKind::Smart {
-            SpaceQuery {
-                kind: self.new_space.smart_kind.map(|k| k.as_str().to_owned()),
-                text: (!query_text.is_empty()).then_some(query_text),
-            }
-        } else {
-            SpaceQuery::default()
-        };
         #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         let position = (self.library.spaces.len() as i64) + 1;
         let space = Space {
             id: Uuid::now_v7().to_string(),
             name: name.clone(),
             color: self.new_space.color,
-            kind: self.new_space.kind,
-            query,
             position,
             created_at: now,
             updated_at: now,
@@ -309,6 +288,6 @@ impl InklingApp {
         self.modal = None;
         self.clear_search();
         self.navigate(Route::Space(id));
-        self.toast = Some(ToastNotice::info(format!("Created {kind} “{name}”.")));
+        self.toast = Some(ToastNotice::info(format!("Created Pile “{name}”.")));
     }
 }

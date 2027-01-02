@@ -1,4 +1,4 @@
-//! Brings the library an earlier inkling kept into the one being served.
+//! Brings what an earlier inkling kept, its library and its Trails, up to date.
 
 use crate::state::AppState;
 use inkling_protocol::LibraryChange;
@@ -8,7 +8,8 @@ use tokio::task::JoinHandle;
 /// Starts copying earlier libraries in the background and emits change notifications.
 ///
 /// Stops gracefully when the server shuts down and resumes on the next launch. Folders
-/// without an earlier library, or already imported, are skipped.
+/// without an earlier library, or already imported, are skipped. Trails become Piles last,
+/// once everything they can find is in.
 pub async fn bring_over_earlier_libraries(
     state: &AppState,
     folders: Vec<PathBuf>,
@@ -54,5 +55,22 @@ pub async fn bring_over_earlier_libraries(
                 ),
             }
         }
+        // A run cut short has not brought everything a Trail should find.
+        if !state.shutdown.is_cancelled() {
+            trails_to_piles(&state).await;
+        }
     })
+}
+
+/// Turns the Trails an older library or backup held into Piles of what they find. One that
+/// could not be turned stays as it is and is tried again on the next launch.
+pub async fn trails_to_piles(state: &AppState) {
+    match inkling_search::convert_trails(&state.db, Some(&state.embedder)).await {
+        Ok(0) => {}
+        Ok(trails) => {
+            tracing::info!(trails, "turned Trails into Piles");
+            state.emit(LibraryChange::SpacesChanged {});
+        }
+        Err(error) => tracing::error!(%error, "could not turn every Trail into a Pile"),
+    }
 }

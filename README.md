@@ -34,7 +34,7 @@ inkling is a private visual library for your desktop. Save articles, images, scr
 
 ![Opening a saved item — the detail view with preview and inspector](assets/screenshots/detail.webp)
 
-**Piles and Trails gather related things.** A Trail is a saved search that updates as you save. Make one for `essay` and every new item that matches shows up in it. A Pile holds the things you pick by hand.
+**Piles gather related things.** A Pile holds what you put in it, whatever kind of thing it is.
 
 **It's private.** Your library is a SQLite file and a folder of your files on your own disk, and you can export both together. There are no accounts, social features or analytics. inkling goes online only to fetch URLs you save, play videos and X posts you open, and, on Windows and Linux, check GitHub for an update at launch or when you ask (that check sends the app version, never library data). Everything else, search included, works offline.
 
@@ -51,7 +51,7 @@ A small ink blot lives in the sidebar and pops into the search bar when you sear
 
 ## Status
 
-Early development, but the core works: capture, search by words and meaning (including text inside images), the reader, video cards and Trails. Expect rough edges, and please file issues for the ones that bug you.
+Early development, but the core works: capture, search by words and meaning (including text inside images), the reader, video cards and Piles. Expect rough edges, and please file issues for the ones that bug you.
 
 Next up: on-device summaries and concept extraction, an accessibility audit, and a signed macOS build that updates itself (the Apple silicon build does not yet). [Open issues](https://github.com/getinkling/inkling/issues) track planned work and known bugs.
 
