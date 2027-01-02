@@ -1,6 +1,6 @@
 //! Form states for Quick Capture (Note, Quote, URL, Bookmarks Import) and New Space dialog.
 
-use inkling_protocol::{ItemKind, SpaceColor, SpaceKind};
+use inkling_protocol::SpaceColor;
 use rune::TextEdit;
 
 /// Text-edit buffers owned by the Capture modal.
@@ -40,24 +40,11 @@ impl CaptureForm {
     }
 }
 
-/// What a Space is called on screen: a Regular Space is a Pile, filled by hand,
-/// and a Smart Space is a Trail, a saved search. Code and stored data keep "Space".
-#[must_use]
-pub const fn kind_name(kind: SpaceKind) -> &'static str {
-    match kind {
-        SpaceKind::Smart => "Trail",
-        SpaceKind::Regular => "Pile",
-    }
-}
-
-/// Form state for creating a new Regular or Smart Space.
+/// Form state for creating a new Space, which is called a Pile on screen.
 #[derive(Debug)]
 pub struct NewSpaceForm {
     pub name: TextEdit,
     pub color: SpaceColor,
-    pub kind: SpaceKind,
-    pub smart_text: TextEdit,
-    pub smart_kind: Option<ItemKind>,
     pub validation_error: Option<String>,
 }
 
@@ -66,9 +53,6 @@ impl Default for NewSpaceForm {
         Self {
             name: TextEdit::new(""),
             color: SpaceColor::Orange,
-            kind: SpaceKind::Regular,
-            smart_text: TextEdit::new(""),
-            smart_kind: None,
             validation_error: None,
         }
     }

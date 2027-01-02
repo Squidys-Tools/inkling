@@ -16,7 +16,7 @@ use inkling_core::{LibraryPaths, parse_safe_http_url};
 use inkling_db::LibraryDb;
 use inkling_jobs::files::{FileError, NewFile, save_file};
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{AGENT_TEXT_PAGE, ItemRecord, LibraryCard, SpaceKind};
+use inkling_protocol::{AGENT_TEXT_PAGE, ItemRecord, LibraryCard};
 use inkling_search::{SearchOptions, search_library};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -67,7 +67,7 @@ impl InklingMcpServer {
     ) -> Result<Vec<LibraryCard>, McpError> {
         self.require_read().await?;
         validate_tool_input_bytes("query", query, MAX_MCP_QUERY_BYTES)?;
-        let filter = Filter::read(&self.db, &self.embedder, narrow).await?;
+        let filter = Filter::read(&self.db, narrow).await?;
         let query = query.trim();
         if query.is_empty() {
             return Ok(Vec::new());
@@ -171,7 +171,7 @@ impl InklingMcpServer {
             validate_tool_input_bytes("cursor", cursor, MAX_MCP_ID_BYTES)?;
         }
         let limit = clamp_tool_limit(params.limit);
-        let filter = Filter::read(&self.db, &self.embedder, &params.narrow).await?;
+        let filter = Filter::read(&self.db, &params.narrow).await?;
         let page = filter
             .page(&self.db, params.cursor.as_deref(), limit)
             .await?;
@@ -291,7 +291,6 @@ impl InklingMcpServer {
             payload.push(McpSpaceSummary {
                 id: &space.id,
                 name: &space.name,
-                smart: space.kind == SpaceKind::Smart,
                 item_count: space.item_count,
             });
         }

@@ -2,7 +2,6 @@
 
 use inkling_app::state::{InklingApp, Route};
 use inkling_app::{default_init, root_view};
-use inkling_protocol::SpaceKind;
 use rune::{Env, Runtime};
 
 fn click(rt: &mut Runtime<InklingApp>, key: &str) {
@@ -18,14 +17,7 @@ fn click(rt: &mut Runtime<InklingApp>, key: &str) {
 fn picked_cards_go_into_a_pile_and_undo_takes_out_only_those() {
     let mut app = default_init();
     app.navigate(Route::Everything);
-    let pile = app
-        .library
-        .spaces
-        .iter()
-        .find(|space| space.kind == SpaceKind::Regular)
-        .expect("a Pile")
-        .id
-        .clone();
+    let pile = app.library.spaces.first().expect("a Pile").id.clone();
     let ids: Vec<String> = app
         .current_visible_cards()
         .iter()

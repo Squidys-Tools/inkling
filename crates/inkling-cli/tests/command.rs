@@ -1,7 +1,6 @@
 //! The built `inkling-command`, run as a person or a script would.
 
 use inkling_db::LibraryDb;
-use inkling_protocol::SpaceKind;
 use inkling_protocol::rpc::CreateSpaceInput;
 use serde_json::Value;
 use std::path::Path;
@@ -163,8 +162,6 @@ async fn search_and_list_narrow_by_kind_space_and_day() {
         .create_space(CreateSpaceInput {
             name: "Holiday".to_owned(),
             color: None,
-            query: None,
-            kind: Some(SpaceKind::Regular),
         })
         .await
         .expect("pile");

@@ -1,7 +1,7 @@
 //! The right-click menu on a card: open it, follow it out, file it in Piles, or throw it away.
 
-use inkling_app_state::{CardMenu, DeleteTarget, InklingApp, Route, ToastNotice};
-use inkling_protocol::{LibraryCard, SpaceKind};
+use inkling_app_state::{CardMenu, DeleteTarget, InklingApp, ToastNotice};
+use inkling_protocol::LibraryCard;
 use rune::{El, Tx, el};
 use rune_kit::{Kit, Menu, MenuItem, context_menu};
 
@@ -43,13 +43,8 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
 
     built = hand_over_items(s, menu, &cards, built);
 
-    let mut piles = s
-        .library
-        .spaces
-        .iter()
-        .filter(|space| space.kind == SpaceKind::Regular)
-        .peekable();
-    if piles.peek().is_some() {
+    let piles = &s.library.spaces;
+    if !piles.is_empty() {
         built = built.separator().group_label("Piles");
         for pile in piles {
             let pile_id = pile.id.clone();
@@ -65,8 +60,6 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
             );
         }
     }
-
-    built = trail_items(s, &cards, built);
 
     let archived = first.archived;
     let label = if archived { "Restore" } else { "Move to Trash" };
@@ -93,56 +86,6 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
     }
 
     Some(built.build(k, layer))
-}
-
-/// Taking things out of the open Trail, and letting a Trail have back what was taken out.
-fn trail_items(s: &InklingApp, cards: &[&LibraryCard], mut built: Menu) -> Menu {
-    let ids: Vec<String> = cards.iter().map(|card| card.id.clone()).collect();
-    let mut open = None;
-    let mut taken_from = Vec::new();
-    for trail in s
-        .library
-        .spaces
-        .iter()
-        .filter(|space| space.kind == SpaceKind::Smart)
-    {
-        if ids.iter().any(|id| s.library.excluded_from(&trail.id, id)) {
-            taken_from.push(trail);
-        } else if matches!(&s.route, Route::Space(id) if *id == trail.id) {
-            open = Some(trail);
-        }
-    }
-    if open.is_none() && taken_from.is_empty() {
-        return built;
-    }
-    built = built.separator();
-    if let Some(trail) = open {
-        let (trail_id, targets) = (trail.id.clone(), ids.clone());
-        built = built.item(
-            item(
-                &format!("Remove from {}", trail.name),
-                "card-menu-trail-remove",
-            )
-            .on_select(move |app: &mut InklingApp| {
-                app.card_menu = None;
-                app.remove_from_trail(&trail_id, &targets);
-            }),
-        );
-    }
-    for trail in taken_from {
-        let (trail_id, targets) = (trail.id.clone(), ids.clone());
-        built = built.item(
-            item(
-                &format!("Add back to {}", trail.name),
-                &format!("card-menu-trail-add-{}", trail.id),
-            )
-            .on_select(move |app: &mut InklingApp| {
-                app.card_menu = None;
-                app.allow_in_trail(&trail_id, &targets);
-            }),
-        );
-    }
-    built
 }
 
 /// Taking things elsewhere: their links, the picture, and where the file is.

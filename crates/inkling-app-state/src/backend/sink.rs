@@ -4,9 +4,7 @@ use std::path::Path;
 
 #[cfg(not(target_arch = "wasm32"))]
 use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
-use inkling_protocol::{
-    LastLinkImport, LibraryCard, LinkImportUndo, Space, SpaceColor, SpaceQuery,
-};
+use inkling_protocol::{LastLinkImport, LibraryCard, LinkImportUndo, Space, SpaceColor};
 
 use crate::state::{AiApp, LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffer};
 
@@ -36,7 +34,6 @@ pub trait PersistenceSink: Send + Sync {
     fn remove_samples(&self);
     fn create_space(&self, space: &Space);
     fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>);
-    fn update_space_query(&self, id: &str, query: &SpaceQuery);
     fn delete_space(&self, id: &str);
     fn reorder_spaces(&self, ids: &[String]);
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool);
@@ -100,9 +97,6 @@ pub trait PersistenceSink: Send + Sync {
 
     /// Asks for `query` by words and by meaning. The answer arrives in [`Self::take_answers`].
     fn request_search(&self, _query: &str) {}
-
-    /// Asks what the Trail `space_id` holds now. The answer arrives in [`Self::take_answers`].
-    fn request_trail(&self, _space_id: &str) {}
 
     /// Asks which items mean something like `id`. The answer arrives in [`Self::take_answers`].
     fn request_similar(&self, _id: &str) {}

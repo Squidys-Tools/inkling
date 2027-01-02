@@ -1,7 +1,5 @@
 use crate::error::{AgentError, LibraryError};
-use crate::models::{
-    AgentAccess, CardScope, ItemKind, LibraryChange, SpaceColor, SpaceKind, SpaceQuery,
-};
+use crate::models::{AgentAccess, CardScope, ItemKind, LibraryChange, SpaceColor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -291,10 +289,6 @@ pub struct CreateSpaceInput {
     pub name: String,
     #[serde(default)]
     pub color: Option<SpaceColor>,
-    #[serde(default)]
-    pub query: Option<SpaceQuery>,
-    #[serde(default)]
-    pub kind: Option<SpaceKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -305,8 +299,6 @@ pub struct UpdateSpaceInput {
     pub name: Option<String>,
     #[serde(default)]
     pub color: Option<SpaceColor>,
-    #[serde(default)]
-    pub query: Option<SpaceQuery>,
     #[serde(default)]
     pub position: Option<i64>,
 }

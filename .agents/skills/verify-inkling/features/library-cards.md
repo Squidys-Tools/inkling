@@ -6,11 +6,11 @@ Every card has a date line keyed `card-date-<id>`. Active cards use their saved 
 
 A post card can show its own media grid, avatar, reply line, link card, quoted post and quoted media, and poll choices with percentages. Media paths outside the item's own asset folder are not drawn. Colors measured from a picture do not tint the card; they appear as Inspector swatches and feed color search. The samples banner can be dismissed and removing samples never removes user items.
 
-The first grid cell can be the direct add input in populated Everything, Pile, and Trail grids outside Trash and search; see [add a note or link from the grid](./add-tile.md).
+The first grid cell can be the direct add input in populated Everything and Pile grids outside Trash and search; see [add a note or link from the grid](./add-tile.md).
 
 ## User path
 
-- Cards appear in Everything, Piles, Trails, and Trash. Quick preview shows selected item content, not the full editorial card composition.
+- Cards appear in Everything, Piles, and Trash. Quick preview shows selected item content, not the full editorial card composition.
 - Press a card to open it. Secondary press opens its menu. Hover or keyboard focus reveals `card-select-<id>`; the circle stays visible while selection mode exists.
 
 ## Prove it live

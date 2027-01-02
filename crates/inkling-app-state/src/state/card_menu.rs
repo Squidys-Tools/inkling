@@ -85,7 +85,7 @@ impl InklingApp {
     }
 }
 
-/// An open sidebar menu: the Pile or Trail it acts on, and where it was asked for.
+/// An open sidebar menu: the Pile it acts on, and where it was asked for.
 #[derive(Debug, Clone)]
 pub struct SpaceMenu {
     pub id: String,

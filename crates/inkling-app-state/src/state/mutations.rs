@@ -3,13 +3,11 @@
 use crate::rich_note::RichNote;
 use std::time::{Duration, Instant};
 
-use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor, SpaceKind};
+use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor};
 use rune::TextEdit;
 use uuid::Uuid;
 
-use super::{
-    DeleteTarget, DeletedSpace, InklingApp, ModalKind, Route, ToastNotice, kind_name, now_epoch_ms,
-};
+use super::{DeleteTarget, DeletedSpace, InklingApp, ModalKind, Route, ToastNotice, now_epoch_ms};
 
 fn is_sample_card(card: &LibraryCard) -> bool {
     card.metadata.sample == Some(true) || card.id.starts_with("sample-")
@@ -315,15 +313,12 @@ impl InklingApp {
         }
     }
 
-    /// Returns the active regular Space ID when currently browsing a manual Space.
-    pub(super) fn active_regular_space_id(&self) -> Option<String> {
+    /// The id of the Space being browsed, if one is.
+    pub(super) fn active_space_id(&self) -> Option<String> {
         let Route::Space(ref sid) = self.route else {
             return None;
         };
-        self.library
-            .space_by_id(sid)
-            .filter(|sp| sp.kind == SpaceKind::Regular)
-            .map(|sp| sp.id.clone())
+        self.library.space_by_id(sid).map(|sp| sp.id.clone())
     }
 
     /// Assigns `item_id` to `space_id` in both in-memory state and SQLite persistence.
@@ -340,7 +335,7 @@ impl InklingApp {
 
     /// Creates a brand-new untitled note immediately and opens it in the Focus Note Editor.
     pub fn create_untitled_note_and_open(&mut self) {
-        let active_space = self.active_regular_space_id();
+        let active_space = self.active_space_id();
         let now = now_epoch_ms();
         let id = Uuid::now_v7().to_string();
         let card = LibraryCard {
@@ -377,13 +372,9 @@ impl InklingApp {
             return;
         };
         let id = id.clone();
-        let kind = self
-            .library
-            .space_by_id(&id)
-            .map_or("Pile", |space| kind_name(space.kind));
         let trimmed = self.space_rename.text.trim().to_owned();
         if trimmed.is_empty() {
-            self.toast = Some(ToastNotice::error(format!("{kind} name cannot be empty.")));
+            self.toast = Some(ToastNotice::error("Pile name cannot be empty."));
             return;
         }
         let duplicate = self
@@ -393,7 +384,7 @@ impl InklingApp {
             .any(|sp| sp.id != id && sp.name.eq_ignore_ascii_case(&trimmed));
         if duplicate {
             self.toast = Some(ToastNotice::error(format!(
-                "A {kind} named “{trimmed}” already exists."
+                "A Pile named “{trimmed}” already exists."
             )));
             return;
         }
@@ -404,57 +395,7 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.update_space(&id, Some(trimmed.clone()), None);
         }
-        self.toast = Some(ToastNotice::info(format!("Renamed {kind} to “{trimmed}”.")));
-    }
-
-    /// Saves the search typed into the open Trail's search line. An empty line keeps the
-    /// saved search, since an empty Trail would only repeat Everything.
-    pub fn update_active_smart_space_query(&mut self) {
-        let Route::Space(ref id) = self.route else {
-            return;
-        };
-        let id = id.clone();
-        let typed = self.space_smart_query.text.trim().to_owned();
-        let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) else {
-            return;
-        };
-        if typed.is_empty() {
-            self.reset_trail_search();
-            return;
-        }
-        if space.query.text.as_deref() == Some(typed.as_str()) {
-            return;
-        }
-        space.query.text = Some(typed);
-        space.updated_at = now_epoch_ms();
-        let query = space.query.clone();
-        // What the old search found no longer says what the Trail holds.
-        self.library.trails.remove(&id);
-        if let Some(sink) = &self.persistence {
-            sink.update_space_query(&id, &query);
-        }
-        self.toast = Some(ToastNotice::info("Updated Trail search."));
-    }
-
-    /// Puts the saved search back in the open Trail's search line.
-    pub fn reset_trail_search(&mut self) {
-        let Route::Space(ref id) = self.route else {
-            return;
-        };
-        let saved = self
-            .library
-            .space_by_id(id)
-            .and_then(|space| space.query.text.clone())
-            .unwrap_or_default();
-        self.space_smart_query = TextEdit::new(saved);
-    }
-
-    /// Opens the new Trail form on the search in the search field.
-    pub fn save_search_as_trail(&mut self) {
-        let query = self.search.text.trim().to_owned();
-        self.open_new_space();
-        self.new_space.kind = SpaceKind::Smart;
-        self.new_space.smart_text = TextEdit::new(query);
+        self.toast = Some(ToastNotice::info(format!("Renamed Pile to “{trimmed}”.")));
     }
 
     /// Updates a Space's color and persists to SQLite.
@@ -480,16 +421,9 @@ impl InklingApp {
             .remove(space_id)
             .unwrap_or_default();
         let removed_name = removed.name.clone();
-        let kind = kind_name(removed.kind);
-        let excluded = self
-            .library
-            .trail_exclusions
-            .remove(space_id)
-            .unwrap_or_default();
         self.last_deleted_space = Some(DeletedSpace {
             space: removed,
             members,
-            excluded,
         });
         if let Some(ref sink) = self.persistence {
             sink.delete_space(space_id);
@@ -498,36 +432,22 @@ impl InklingApp {
             self.navigate(Route::Everything);
         }
         self.toast = Some(ToastNotice::with_undo_space(format!(
-            "Deleted {kind} “{removed_name}”."
+            "Deleted Pile “{removed_name}”."
         )));
     }
 
     /// Restores the most recently deleted Space and its item memberships (both UI and SQLite).
     pub fn undo_delete_space(&mut self) {
-        let Some(DeletedSpace {
-            space,
-            members,
-            excluded,
-        }) = self.last_deleted_space.take()
-        else {
+        let Some(DeletedSpace { space, members }) = self.last_deleted_space.take() else {
             return;
         };
         let space_id = space.id.clone();
         let space_name = space.name.clone();
-        let kind = kind_name(space.kind);
         if let Some(ref sink) = self.persistence {
             sink.create_space(&space);
             for item_id in &members {
                 sink.set_space_membership(&space_id, item_id, true);
             }
-            for item_id in &excluded {
-                sink.set_space_membership(&space_id, item_id, false);
-            }
-        }
-        if !excluded.is_empty() {
-            self.library
-                .trail_exclusions
-                .insert(space_id.clone(), excluded);
         }
         self.library.spaces.push(space);
         self.library.spaces.sort_by_key(|sp| sp.position);
@@ -535,12 +455,10 @@ impl InklingApp {
             self.library.space_members.insert(space_id.clone(), members);
         }
         self.navigate(Route::Space(space_id));
-        self.toast = Some(ToastNotice::info(format!(
-            "Restored {kind} “{space_name}”."
-        )));
+        self.toast = Some(ToastNotice::info(format!("Restored Pile “{space_name}”.")));
     }
 
-    /// Toggles membership of `item_id` in regular `space_id`.
+    /// Toggles membership of `item_id` in `space_id`.
     pub fn toggle_item_space(&mut self, space_id: &str, item_id: &str) {
         let members = self
             .library

@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use inkling_app::state::{
     CaptureTab, CardSize, KindFilter, ModalKind, ReaderWidth, Route, SettingsTab, UpdateChannel,
 };
-use inkling_protocol::SpaceKind;
 use inkling_rune_kit::InklingThemeMode;
 use rune::{Key, Mods, TextEdit};
 
@@ -246,7 +245,7 @@ pub(super) async fn scenario_pile_capture_and_url_hardening(
 }
 
 /// Tests 8,000-character markdown, RTL Arabic/Hebrew, emoji, `<script>` XSS strings,
-/// duplicate Pile name rejection, and empty Trail rejection.
+/// duplicate Pile name rejection, and unnamed Pile rejection.
 pub(super) async fn scenario_adversarial_unicode_and_guards(
     rt_handle: &tokio::runtime::Handle,
 ) -> Result<ScenarioResult, String> {
@@ -276,16 +275,14 @@ pub(super) async fn scenario_adversarial_unicode_and_guards(
         .map_err(|e| e.to_string())?;
     let rejected_dup = drv.rt.state.new_space.validation_error.is_some();
 
-    // Reject Trail with neither kind nor keyword
+    // Reject a Pile with no name
     drv.act(|s| {
-        s.new_space.name = TextEdit::new("Empty Trail");
-        s.new_space.kind = SpaceKind::Smart;
-        s.new_space.smart_kind = None;
-        s.new_space.smart_text = TextEdit::new("");
+        s.new_space.name = TextEdit::new("  ");
+        s.new_space.validation_error = None;
     });
     drv.click_key("new-space-submit-btn")
         .map_err(|e| e.to_string())?;
-    let rejected_empty_trail = drv.rt.state.new_space.validation_error.is_some();
+    let rejected_unnamed = drv.rt.state.new_space.validation_error.is_some();
     drv.press_key(Key::Escape, Mods::default());
 
     let audit = audit_runtime_with_peers(&drv.rt, drv.viewport, &["inkling-root"], &[]);
@@ -306,10 +303,10 @@ pub(super) async fn scenario_adversarial_unicode_and_guards(
 
     Ok(ScenarioResult {
         name: "adversarial_unicode_and_guards".to_owned(),
-        passed: audit.is_clean() && unicode_survived && rejected_dup && rejected_empty_trail,
+        passed: audit.is_clean() && unicode_survived && rejected_dup && rejected_unnamed,
         duration_ms: t0.elapsed().as_millis(),
         details: format!(
-            "unicode={unicode_survived} ui_unicode={ui_unicode} rejected_dup={rejected_dup} rejected_empty_trail={rejected_empty_trail}"
+            "unicode={unicode_survived} ui_unicode={ui_unicode} rejected_dup={rejected_dup} rejected_unnamed={rejected_unnamed}"
         ),
         audit,
     })

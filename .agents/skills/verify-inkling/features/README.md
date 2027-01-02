@@ -5,7 +5,7 @@ The maintained index for verifying Inkling's user-facing behavior with `verify-i
 ## Baseline
 
 1. Run `bun .claude/skills/verify-inkling/scripts/qa.ts doctor .artifacts/verify-inkling/doctor` and require exit 0. The runner builds `inkling-qa`; build `inkling-app` before static snapshots.
-2. Start recipes from a fresh fixture. The `demo` fixture has 14 active items, 1 archived item, and 4 Spaces, but IDs are regenerated every session. The `empty` fixture has none. The `stress` fixture has 180 notes and 6 Trails.
+2. Start recipes from a fresh fixture. The `demo` fixture has 14 active items, 1 archived item, and 4 Spaces, but IDs are regenerated every session. The `empty` fixture has none. The `stress` fixture has 180 notes and 6 Piles.
 3. Never use the person's real library, desktop, clipboard, file picker, tray, browser, or an installed Inkling. The QA fixture is temporary and isolated.
 4. A proof records visible state and stored state. Use `qa_inspect_state`, `qa_get_a11y`, `qa_audit`, PNGs, and the Rust persistence tests named in each feature file. The harness reference explains the asynchronous timing of SQLite counts before a visible/stored mismatch is treated as a failure.
 
@@ -20,7 +20,7 @@ The maintained index for verifying Inkling's user-facing behavior with `verify-i
 
 ## Broad live coverage
 
-`target/debug/inkling-qa run --dossier-dir <out>` runs 26 Runtime + SQLite scenarios. They cover onboarding, search and filters, capture validation and persistence, Shuffle, Trash, stress layout, representative native-menu metadata, Spaces, detail editing and reload, every settings tab, themes, BOM search state, fault recovery, responsive viewports, untitled notes, Space rename/delete, bookmark import, quick preview open/close, command palette, smart Trail editing, related items, samples, Markdown edge cases, settings persistence, URL hardening, Unicode/RTL/XSS input, margin-note search, narrow workspace layout, a pinned selection-bar audit, and Shuffle keys. Despite scenario names, the broad suite still does not prove user-driven multiselect entry or actions, Quick Preview action clicks, the full geometric grid-keyboard matrix, Reader rendering, PDF/video/picture stages, narrow Shuffle layout, BOM typing, typed command-palette Enter execution, or every native-menu dispatch. Some of those paths have focused Runtime tests named in their feature files.
+`target/debug/inkling-qa run --dossier-dir <out>` runs 25 Runtime + SQLite scenarios. They cover onboarding, search and filters, capture validation and persistence, Shuffle, Trash, stress layout, representative native-menu metadata, Spaces, detail editing and reload, every settings tab, themes, BOM search state, fault recovery, responsive viewports, untitled notes, Space rename/delete, bookmark import, quick preview open/close, command palette, related items, samples, Markdown edge cases, settings persistence, URL hardening, Unicode/RTL/XSS input, margin-note search, narrow workspace layout, a pinned selection-bar audit, and Shuffle keys. Despite scenario names, the broad suite still does not prove user-driven multiselect entry or actions, Quick Preview action clicks, the full geometric grid-keyboard matrix, Reader rendering, PDF/video/picture stages, narrow Shuffle layout, BOM typing, typed command-palette Enter execution, or every native-menu dispatch. Some of those paths have focused Runtime tests named in their feature files.
 
 `target/debug/inkling-qa snap --app-bin target/debug/inkling-app --out-dir <out>` renders the 12-scene default visual matrix and also runs the scenario suite. Pass `--scenes` for the `site-*` curated states; use static scenes for all nine editorial card kinds, high-contrast themes, modals, onboarding, saved-page and marketing states. On Windows the binaries end in `.exe`.
 
@@ -57,15 +57,15 @@ Last full pass of the native Rust/Rune app: 2026-12-31 on Windows 11 with `x86_6
 - [Grid keyboard browsing](./grid-keyboard.md): geometric card focus, Enter, Space quick preview, preview stepping and actions.
 - [Grid card size](./grid-zoom.md): Ctrl/Cmd+-, Ctrl/Cmd+=, Ctrl/Cmd+0, Ctrl/Cmd+wheel or pinch, settings density, persistence.
 - [Multi-select and bulk actions](./multi-select.md): pick circle, modifier and keyboard selection, selection bar, filing/copying, bulk Trash/Restore, Undo, narrow layout.
-- [Card actions](./card-actions.md): card context menu, Pile filing, Trail exclusion, copy links/image, drag out, open/copy/show source actions.
+- [Card actions](./card-actions.md): card context menu, Pile filing, copy links/image, drag out, open/copy/show source actions.
 - [Trash and restore](./archive-restore.md): Move to Trash, Undo, Trash dates, Restore, Restore all, empty Trash, permanent delete.
-- [Shuffle](./shuffle.md): random runs of up to 20 active items, scoped Piles/Trails, filing, Trash/Undo, opening items, closing card.
+- [Shuffle](./shuffle.md): random runs of up to 20 active items, scoped Piles, filing, Trash/Undo, opening items, closing card.
 - [Native menus](./native-menus.md): native menu IDs, keyboard accelerators, settings/about/shortcuts/theme actions.
 - [Workspace layout](./workspace-layout.md): sidebar and inspector toggles, resize, responsive widths, high-contrast themes, jobs and error banners.
 
 ### Spaces
 
-- [Spaces](./spaces.md): create, validate, rename, recolor, reorder, delete, undo, regular Pile membership, saving searches as Trails, Trail editing/exclusion, and scoped Shuffle.
+- [Spaces](./spaces.md): create, validate, rename, recolor, reorder, delete, undo, Pile membership, and scoped Shuffle.
 
 ### Item detail
 

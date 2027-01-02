@@ -38,14 +38,12 @@ fn serializes_mcp_responses_directly_with_expected_camel_case_keys() {
         spaces: vec![McpSpaceSummary {
             id: "sp-1",
             name: "Inbox",
-            smart: true,
             item_count: Some(7),
         }],
     })
     .expect("serialize spaces");
     let parsed_spaces: Value = serde_json::from_str(&spaces_json).expect("parse spaces");
     assert_eq!(parsed_spaces["spaces"][0]["itemCount"], 7);
-    assert_eq!(parsed_spaces["spaces"][0]["smart"], Value::Bool(true));
 }
 
 #[test]

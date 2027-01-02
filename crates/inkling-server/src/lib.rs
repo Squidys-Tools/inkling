@@ -9,7 +9,7 @@ pub mod http;
 pub mod services;
 pub mod state;
 
-pub use earlier::bring_over_earlier_libraries;
+pub use earlier::{bring_over_earlier_libraries, trails_to_piles};
 pub use http::build_router;
 pub use state::AppState;
 

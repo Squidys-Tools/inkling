@@ -9,7 +9,7 @@ inkling is a private visual library: a native **Rust 2024** desktop application 
 Users keep things here they do not want to lose. A change that breaks one of these rules is a bug, however correct its code is.
 
 1. **Capture is instant.** The card appears at once. OCR, extraction, embeddings and indexing run as background jobs on the multi-lane Rust worker (`crates/inkling-jobs`) while the user keeps working.
-2. **Performance.** Keep all SQLite, disk, and network I/O off the Rune render thread. Vector search and Smart Space evaluation do not run on every keystroke; a keystroke runs fast local filtering or FTS5.
+2. **Performance.** Keep all SQLite, disk, and network I/O off the Rune render thread. Vector search does not run on every keystroke; a keystroke runs fast local filtering or FTS5.
 3. **Local first.** The library is a SQLite file managed by `crates/inkling-db` (SeaORM + `sea-orm-migration`) plus assets under `assets/items/<id>/`. No account is ever required and the desktop app sends no analytics.
 4. **Quiet intelligence.** AI improves search (`crates/inkling-ai`, `crates/inkling-search`) and stays out of the interface: no confidence scores or AI labels. Never rewrite a user's title or note. The ink-blot mascot (`crates/inkling-mascot-wasm`) never talks: calm at rest, subtly alive while jobs run, sad only when capture fails.
 5. **Visual by type.** Each `ItemKind` has its own editorial card treatment in `crates/inkling-views-library/src/cards/`.
@@ -29,7 +29,7 @@ Users keep things here they do not want to lose. A change that breaks one of the
 
 ## Vocabulary
 
-- On screen and in docs for people, a regular Space is a **Pile** (items the user picked) and a Smart Space is a **Trail** (a saved search). The code, the database and the RPC API keep "Space". `tools/repo/vocabulary.test.ts` checks the interface.
+- On screen and in docs for people, a Space is a **Pile** (items the user picked). The code, the database and the RPC API keep "Space". `tools/repo/vocabulary.test.ts` checks the interface.
 
 ## Work
 

@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
-use inkling_protocol::{LibraryCard, Space, SpaceKind};
+use inkling_protocol::{LibraryCard, Space};
 use rune::{TextEdit, Waker};
 
 use super::{AiApp, AiApps, InklingApp, LibraryStore, Route, ToastNotice};
@@ -30,7 +30,6 @@ pub enum BackendEvent {
     Spaces {
         spaces: Vec<Space>,
         members: HashMap<String, HashSet<String>>,
-        excluded: HashMap<String, HashSet<String>>,
     },
     /// Everything was replaced, or too much changed to follow one item at a time.
     Replaced(Box<LibraryStore>),
@@ -133,31 +132,11 @@ impl InklingApp {
     /// Applies everything the backend has sent. Returns `true` when something changed.
     pub fn apply_backend_events(&mut self) -> bool {
         let mut changed = false;
-        let mut library_changed = false;
         while let Some(event) = self.feed.as_ref().and_then(BackendFeed::next) {
-            library_changed |= matches!(
-                event,
-                BackendEvent::Items(_)
-                    | BackendEvent::Removed(_)
-                    | BackendEvent::Spaces { .. }
-                    | BackendEvent::Replaced(_)
-            );
             self.apply_backend_event(event);
             changed = true;
         }
-        if library_changed {
-            self.refresh_trails();
-        }
         changed
-    }
-
-    /// What a Trail holds is found by search, so it is asked again when the library changes.
-    fn refresh_trails(&self) {
-        for space in &self.library.spaces {
-            if space.kind == SpaceKind::Smart {
-                self.request_trail(&space.id);
-            }
-        }
     }
 
     pub fn apply_backend_event(&mut self, event: BackendEvent) {
@@ -190,14 +169,9 @@ impl InklingApp {
                     self.close_item();
                 }
             }
-            BackendEvent::Spaces {
-                spaces,
-                members,
-                excluded,
-            } => {
+            BackendEvent::Spaces { spaces, members } => {
                 self.library.spaces = spaces;
                 self.library.space_members = members;
-                self.library.trail_exclusions = excluded;
             }
             BackendEvent::Replaced(store) => {
                 self.library.cards = store.cards;
@@ -207,7 +181,6 @@ impl InklingApp {
                 self.library.imports = store.imports;
                 self.library.spaces = store.spaces;
                 self.library.space_members = store.space_members;
-                self.library.trail_exclusions = store.trail_exclusions;
                 self.library.selected_ids.clear();
                 self.library.focused_card_index = None;
                 if let Route::Item(open) = &self.route

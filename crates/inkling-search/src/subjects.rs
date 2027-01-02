@@ -1,6 +1,5 @@
-//! Which Smart Spaces collect photos of a subject ("Cats"). Matches
-//! `packages/inkling-library-core/src/web/photo-subjects.ts`, so a Space means the
-//! same thing in the app and in the web preview.
+//! Which words name a subject a photo can show ("Cats"), so a Trail called that becomes a
+//! Pile of those photos.
 
 pub(crate) const SUBJECT_WORDS: [(&str, &[&str]); 10] = [
     (

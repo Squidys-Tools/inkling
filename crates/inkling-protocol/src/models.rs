@@ -254,33 +254,6 @@ pub enum CardScope {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum SpaceKind {
-    Smart,
-    Regular,
-}
-
-impl SpaceKind {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Smart => "smart",
-            Self::Regular => "regular",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<Self> {
-        let trimmed = raw.trim();
-        if trimmed.eq_ignore_ascii_case("smart") {
-            Some(Self::Smart)
-        } else if trimmed.eq_ignore_ascii_case("regular") {
-            Some(Self::Regular)
-        } else {
-            None
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum SpaceColor {
     Blue,
     Orange,
@@ -337,23 +310,12 @@ impl SpaceColor {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SpaceQuery {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Space {
     pub id: String,
     pub name: String,
     pub color: SpaceColor,
-    pub query: SpaceQuery,
-    pub kind: SpaceKind,
     pub position: i64,
     pub created_at: i64,
     pub updated_at: i64,
@@ -638,7 +600,6 @@ pub struct AgentItem {
 pub struct AgentSpace {
     pub id: String,
     pub name: String,
-    pub smart: bool,
     pub item_count: Option<u64>,
 }
 
@@ -754,15 +715,6 @@ mod tests {
             assert_eq!(SpaceColor::parse(&mixed), Some(color));
         }
         assert_eq!(SpaceColor::parse("teal"), None);
-
-        for sk in [SpaceKind::Smart, SpaceKind::Regular] {
-            assert_eq!(SpaceKind::parse(sk.as_str()), Some(sk));
-            assert_eq!(
-                SpaceKind::parse(&sk.as_str().to_ascii_uppercase()),
-                Some(sk)
-            );
-        }
-        assert_eq!(SpaceKind::parse("other"), None);
 
         for js in [
             JobStatus::Pending,

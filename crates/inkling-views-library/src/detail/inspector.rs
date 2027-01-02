@@ -3,7 +3,7 @@
 
 use crate::cards::card_title;
 use inkling_app_state::{InklingApp, Route};
-use inkling_protocol::{ImportedFrom, ItemKind, LibraryCard, SpaceKind};
+use inkling_protocol::{ImportedFrom, ItemKind, LibraryCard};
 use inkling_rune_kit::{
     InklingTokens, hairline, icons, kbd_pill, kind_label, section_eyebrow, space_dot,
 };
@@ -291,9 +291,6 @@ fn inspector_spaces_section(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let mut spaces_box = col().w_full().gap(4.0);
     for space in &s.library.spaces {
-        if space.kind != SpaceKind::Regular {
-            continue;
-        }
         let is_member = s
             .library
             .space_members

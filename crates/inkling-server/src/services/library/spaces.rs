@@ -1,10 +1,7 @@
 //! Space CRUD, restore, reorder, and membership handlers for `LibraryServiceImpl`.
 
 use super::{LibraryServiceImpl, validate_batch_ids};
-use crate::services::convert::{
-    authorize_state, db_err, from_pb_space_color, from_pb_space_kind, from_pb_space_query_owned,
-    pb_space, pb_spaces,
-};
+use crate::services::convert::{authorize_state, db_err, from_pb_space_color, pb_space, pb_spaces};
 use buffa::MessageField;
 use connectrpc::{
     ConnectError, ErrorCode, RequestContext, Response, ServiceRequest, ServiceResult,
@@ -39,14 +36,19 @@ impl LibraryServiceImpl {
                 "space name cannot be blank",
             ));
         }
+        // Made as an empty Space instead, it would never show what was asked for.
+        if req.kind.as_known() == Some(pb::SpaceKind::SPACE_KIND_SMART) {
+            return Err(ConnectError::new(
+                ErrorCode::InvalidArgument,
+                "a space can no longer be a saved search",
+            ));
+        }
         let space = self
             .state
             .db
             .create_space(CreateSpaceInput {
                 name: req.name,
                 color: from_pb_space_color(req.color),
-                query: from_pb_space_query_owned(req.query.into_option()),
-                kind: from_pb_space_kind(req.kind),
             })
             .await
             .map_err(db_err)?;
@@ -77,7 +79,6 @@ impl LibraryServiceImpl {
                 id: req.id,
                 name: req.name,
                 color: req.color.and_then(from_pb_space_color),
-                query: from_pb_space_query_owned(req.query.into_option()),
                 position: req.position,
             })
             .await

@@ -5,15 +5,15 @@ mod colors;
 pub mod hybrid;
 mod photos;
 pub mod query;
-pub mod spaces;
 pub mod subjects;
+mod trails;
 
 pub use hybrid::{SearchError, SearchOptions, search_library};
 pub use query::{
     COLOR_FAMILIES, INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, MAX_FTS_QUERY_TOKENS, ParsedQuery,
     parse_query, truncate_query_bytes,
 };
-pub use spaces::{shuffle, space_page};
+pub use trails::convert_trails;
 
 #[cfg(test)]
 mod tests {

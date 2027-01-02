@@ -1,8 +1,7 @@
 //! Inkling workspace sidebar: Blot masthead with quick add, core navigation,
-//! Piles and Trails (colored dots, tabular counts), and a hairline-separated
-//! Trash/Settings footer.
+//! Piles (colored dots, tabular counts), and a hairline-separated Trash/Settings footer.
 
-use inkling_protocol::{Space, SpaceKind};
+use inkling_protocol::Space;
 use inkling_rune_kit::{InklingTokens, goo_progress_el, icons, space_tile};
 use rune::{DragPayload, El, Icon, Key, PayloadHoverPhase, col, el, icon, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, MenuItem, context_menu};
@@ -22,8 +21,7 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
         .scroll(rune::ScrollSpec::default())
         .gap(20.0)
         .child(sidebar_primary_nav(s, k))
-        .child(space_group(s, SpaceKind::Regular, k))
-        .child(space_group(s, SpaceKind::Smart, k));
+        .child(space_group(s, k));
 
     if s.library.active_jobs > 0 {
         mid = mid.child(sidebar_jobs_card(s, k));
@@ -290,25 +288,9 @@ fn sidebar_footer(s: &InklingApp, k: &Kit) -> El {
         ))
 }
 
-/// One sidebar heading and its rows: Piles are Regular Spaces, Trails are Smart Spaces.
-fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
+/// The Piles heading and a row for each.
+fn space_group(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    let (title, new_label, empty, button_key, list_key) = match kind {
-        SpaceKind::Smart => (
-            "Trails",
-            "Create new Trail",
-            "No Trails yet",
-            "sidebar-new-trail-btn",
-            "sidebar-trails-list",
-        ),
-        SpaceKind::Regular => (
-            "Piles",
-            "Create new Pile",
-            "No Piles yet",
-            "sidebar-new-space-btn",
-            "sidebar-spaces-list",
-        ),
-    };
 
     let header = row()
         .w_full()
@@ -317,7 +299,7 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
         .px(10.0)
         .pt(2.0)
         .child(
-            text(title)
+            text("Piles")
                 .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
                 .color(t.muted),
         )
@@ -325,57 +307,42 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
             IconButton::new(&icons::PLUS)
                 .variant(IconButtonVariant::GhostMuted)
                 .control_size(ControlSize::Regular)
-                .label(new_label)
-                .on_press(move |app: &mut InklingApp| {
-                    app.open_new_space();
-                    app.new_space.kind = kind;
-                })
+                .label("Create new Pile")
+                .on_press(InklingApp::open_new_space)
                 .build(k)
-                .key(button_key),
+                .key("sidebar-new-space-btn"),
         );
 
-    let mut list = col().key(list_key).w_full().gap(2.0);
-    let mut spaces = s
-        .library
-        .spaces
-        .iter()
-        .filter(|space| space.kind == kind)
-        .peekable();
-    if spaces.peek().is_none() {
+    let mut list = col().key("sidebar-spaces-list").w_full().gap(2.0);
+    if s.library.spaces.is_empty() {
         list = list.child(
             el().px(10.0).py(6.0).child(
-                text(empty)
+                text("No Piles yet")
                     .font(inkling_rune_kit::sized(k.ty.small, 12.0))
                     .color(t.faint),
             ),
         );
     }
-    for space in spaces {
-        let entry = space_group_row(s, space, kind == SpaceKind::Smart, k);
-        list = list.child(arrangeable(entry, space));
+    for space in &s.library.spaces {
+        list = list.child(arrangeable(space_group_row(s, space, k), space));
     }
 
     col().w_full().gap(6.0).child(header).child(list)
 }
 
-/// Lets a row be dragged or moved to a new place, and lets cards be dropped on a Pile.
+/// Lets a Pile's row be dragged or moved to a new place, and lets cards be dropped on it.
 fn arrangeable(entry: El, space: &Space) -> El {
-    let (id, kind) = (space.id.clone(), space.kind);
-    let drag = SpaceDrag {
-        id: id.clone(),
-        kind,
-    };
+    let id = space.id.clone();
+    let drag = SpaceDrag { id: id.clone() };
     let (menu_id, key_id, hover_id) = (id.clone(), id.clone(), id.clone());
     let (order_id, file_id) = (id.clone(), id);
 
-    let entry = entry
+    entry
         .drag_payload(drag)
         .drag_preview_label(space.name.clone())
-        .accepts_payload(move |_: &InklingApp, payload: &DragPayload| {
-            payload.downcast_ref::<SpaceDrag>().map_or_else(
-                || kind == SpaceKind::Regular && payload.downcast_ref::<CardDrag>().is_some(),
-                |drag| drag.kind == kind,
-            )
+        .accepts_payload(|_: &InklingApp, payload: &DragPayload| {
+            payload.downcast_ref::<SpaceDrag>().is_some()
+                || payload.downcast_ref::<CardDrag>().is_some()
         })
         .on_payload_hover(move |app: &mut InklingApp, hover, _| {
             if hover.phase() != PayloadHoverPhase::Leave {
@@ -401,32 +368,24 @@ fn arrangeable(entry: El, space: &Space) -> El {
             };
             app.step_space(&key_id, steps);
             true
-        });
-
-    if kind == SpaceKind::Regular {
-        entry.on_payload_drop_as(move |app: &mut InklingApp, drag: &CardDrag, _, _| {
+        })
+        .on_payload_drop_as(move |app: &mut InklingApp, drag: &CardDrag, _, _| {
             app.add_to_pile(&file_id, &drag.0);
         })
-    } else {
-        entry
-    }
 }
 
-/// The right-click menu on a Pile or Trail: move it up or down.
+/// The right-click menu on a Pile: shuffle it, or move it up or down.
 #[must_use]
 pub fn space_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let menu = s.space_menu.as_ref()?;
-    let kind = match s.library.space_by_id(&menu.id)?.kind {
-        SpaceKind::Regular => "Pile",
-        SpaceKind::Smart => "Trail",
-    };
+    s.library.space_by_id(&menu.id)?;
     let shuffled = menu.id.clone();
     let mut built = context_menu("space-menu", el(), Some(menu.at))
         .label("Sidebar item actions")
         .min_width(180.0)
         .on_close(|app: &mut InklingApp| app.space_menu = None)
         .item(
-            MenuItem::new(format!("Shuffle this {kind}"))
+            MenuItem::new("Shuffle this Pile")
                 .key("space-menu-shuffle")
                 .on_select(move |app: &mut InklingApp| {
                     app.space_menu = None;
@@ -453,7 +412,7 @@ pub fn space_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El>
     Some(built.build(k, layer))
 }
 
-fn space_group_row(s: &InklingApp, space: &inkling_protocol::Space, is_smart: bool, k: &Kit) -> El {
+fn space_group_row(s: &InklingApp, space: &Space, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let sid = space.id.clone();
     let active = matches!(&s.route, Route::Space(id) if id == &sid);
@@ -488,7 +447,7 @@ fn space_group_row(s: &InklingApp, space: &inkling_protocol::Space, is_smart: bo
                 .gap(10.0)
                 .grow(1.0)
                 .min_w(0.0)
-                .child(space_tile(space.color, is_smart, k))
+                .child(space_tile(space.color, k))
                 .child(
                     text(display_name)
                         .font(if active {

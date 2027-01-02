@@ -86,7 +86,6 @@ pub(super) struct McpBinaryAssetResponse<'a> {
 pub(super) struct McpSpaceSummary<'a> {
     pub(super) id: &'a str,
     pub(super) name: &'a str,
-    pub(super) smart: bool,
     pub(super) item_count: Option<u64>,
 }
 

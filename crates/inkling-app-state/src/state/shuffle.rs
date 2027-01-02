@@ -13,14 +13,14 @@ pub const RUN_LENGTH: usize = 20;
 #[derive(Debug, Clone, Default)]
 pub struct ShuffleRun {
     pub ids: Vec<String>,
-    /// The Pile or Trail the run draws from; the whole library when `None`.
+    /// The Pile the run draws from; the whole library when `None`.
     pub space: Option<String>,
     /// Where Done goes back to.
     pub from: Route,
 }
 
 impl InklingApp {
-    /// Starts a run over one Pile or Trail, or over the library, and shows it.
+    /// Starts a run over one Pile, or over the library, and shows it.
     pub fn start_shuffle(&mut self, space: Option<String>) {
         self.navigate(Route::Shuffle);
         self.draw_shuffle(space);

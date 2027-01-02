@@ -1,6 +1,6 @@
 # Add a note or link from the grid
 
-The first grid cell is a quiet input keyed `add-tile-input` inside `library-add-tile`. It appears in populated Everything, Pile, and Trail grids when the grid is not Trash and no search is typed; an empty grid shows its empty-state actions instead. Enter saves the input. A web address becomes a link card; any other text becomes a note. Shift+Enter inserts a newline instead of saving. Escape leaves the input and keeps the typed words. A successful save clears the tile and refocuses it. The hint changes from `Or drop files anywhere` to `Enter saves · Shift+Enter new line` once text exists. A pasted file, or a pasted picture with no accompanying text, is saved as itself rather than pasted as text.
+The first grid cell is a quiet input keyed `add-tile-input` inside `library-add-tile`. It appears in populated Everything and Pile grids when the grid is not Trash and no search is typed; an empty grid shows its empty-state actions instead. Enter saves the input. A web address becomes a link card; any other text becomes a note. Shift+Enter inserts a newline instead of saving. Escape leaves the input and keeps the typed words. A successful save clears the tile and refocuses it. The hint changes from `Or drop files anywhere` to `Enter saves · Shift+Enter new line` once text exists. A pasted file, or a pasted picture with no accompanying text, is saved as itself rather than pasted as text.
 
 ## User path
 

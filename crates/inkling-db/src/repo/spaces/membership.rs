@@ -1,8 +1,7 @@
-use super::{SPACE_BATCH_CHUNK, SmartSpace, parse_kind};
-use crate::entities::{item, space, space_exclusion, space_item};
+use super::SPACE_BATCH_CHUNK;
+use crate::entities::{item, space_item};
 use crate::{DbError, LibraryDb};
 use inkling_core::now_millis;
-use inkling_protocol::SpaceKind;
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QuerySelect, Set, TransactionTrait,
@@ -10,7 +9,7 @@ use sea_orm::{
 use std::collections::HashSet;
 
 impl LibraryDb {
-    /// Adds an item to a Space (removing any prior exclusion).
+    /// Adds an item to a Space.
     pub async fn add_to_space(&self, space_id: &str, item_id: &str) -> Result<bool, DbError> {
         if item::Entity::find_by_id(item_id.to_owned())
             .one(self.conn())
@@ -23,9 +22,6 @@ impl LibraryDb {
             .one(self.conn())
             .await?
             .is_some();
-        space_exclusion::Entity::delete_by_id((space_id.to_owned(), item_id.to_owned()))
-            .exec(self.conn())
-            .await?;
         if already {
             return Ok(false);
         }
@@ -39,40 +35,8 @@ impl LibraryDb {
         Ok(true)
     }
 
-    /// Removes an item from a Regular Space (or adds an exclusion for a Smart Space).
+    /// Removes an item from a Space.
     pub async fn remove_from_space(&self, space_id: &str, item_id: &str) -> Result<bool, DbError> {
-        let Some(sp) = space::Entity::find_by_id(space_id.to_owned())
-            .one(self.conn())
-            .await?
-        else {
-            return Ok(false);
-        };
-        if sp.kind == "smart" {
-            if item::Entity::find_by_id(item_id.to_owned())
-                .one(self.conn())
-                .await?
-                .is_none()
-            {
-                return Ok(false);
-            }
-            let exists =
-                space_exclusion::Entity::find_by_id((space_id.to_owned(), item_id.to_owned()))
-                    .one(self.conn())
-                    .await?
-                    .is_some();
-            if exists {
-                return Ok(false);
-            }
-            space_exclusion::ActiveModel {
-                space_id: Set(space_id.to_owned()),
-                item_id: Set(item_id.to_owned()),
-                excluded_at: Set(now_millis()),
-            }
-            .insert(self.conn())
-            .await?;
-            return Ok(true);
-        }
-
         let res = space_item::Entity::delete_by_id((space_id.to_owned(), item_id.to_owned()))
             .exec(self.conn())
             .await?;
@@ -128,11 +92,6 @@ impl LibraryDb {
                 .all(&txn)
                 .await?;
             already_members.extend(found);
-            space_exclusion::Entity::delete_many()
-                .filter(space_exclusion::Column::SpaceId.eq(space_id))
-                .filter(space_exclusion::Column::ItemId.is_in(chunk.iter().copied()))
-                .exec(&txn)
-                .await?;
         }
 
         let now = now_millis();
@@ -166,71 +125,22 @@ impl LibraryDb {
         Ok(changed)
     }
 
-    async fn exclude_many_from_smart_space(
-        txn: &sea_orm::DatabaseTransaction,
+    pub async fn remove_many_from_space(
+        &self,
         space_id: &str,
-        ordered_unique: &[&str],
+        item_ids: &[String],
     ) -> Result<Vec<String>, DbError> {
-        let mut existing_items: HashSet<String> = HashSet::with_capacity(ordered_unique.len());
-        let mut existing_exclusions: HashSet<String> = HashSet::new();
-        for chunk in ordered_unique.chunks(SPACE_BATCH_CHUNK) {
-            let items_found: Vec<String> = item::Entity::find()
-                .select_only()
-                .column(item::Column::Id)
-                .filter(item::Column::Id.is_in(chunk.iter().copied()))
-                .into_tuple::<String>()
-                .all(txn)
-                .await?;
-            existing_items.extend(items_found);
-
-            let excl_found: Vec<String> = space_exclusion::Entity::find()
-                .select_only()
-                .column(space_exclusion::Column::ItemId)
-                .filter(space_exclusion::Column::SpaceId.eq(space_id))
-                .filter(space_exclusion::Column::ItemId.is_in(chunk.iter().copied()))
-                .into_tuple::<String>()
-                .all(txn)
-                .await?;
-            existing_exclusions.extend(excl_found);
+        if item_ids.is_empty() {
+            return Ok(Vec::new());
         }
-
-        let changed: Vec<String> = ordered_unique
+        let mut seen: HashSet<&str> = HashSet::with_capacity(item_ids.len());
+        let ordered_unique: Vec<&str> = item_ids
             .iter()
-            .copied()
-            .filter(|id| existing_items.contains(*id) && !existing_exclusions.contains(*id))
-            .map(str::to_owned)
+            .map(String::as_str)
+            .filter(|id| seen.insert(*id))
             .collect();
 
-        let now = now_millis();
-        for chunk in changed.chunks(SPACE_BATCH_CHUNK) {
-            let models: Vec<space_exclusion::ActiveModel> = chunk
-                .iter()
-                .map(|id| space_exclusion::ActiveModel {
-                    space_id: Set(space_id.to_owned()),
-                    item_id: Set(id.clone()),
-                    excluded_at: Set(now),
-                })
-                .collect();
-            space_exclusion::Entity::insert_many(models)
-                .on_conflict(
-                    OnConflict::columns([
-                        space_exclusion::Column::SpaceId,
-                        space_exclusion::Column::ItemId,
-                    ])
-                    .do_nothing()
-                    .to_owned(),
-                )
-                .exec_without_returning(txn)
-                .await?;
-        }
-        Ok(changed)
-    }
-
-    async fn delete_many_from_regular_space(
-        txn: &sea_orm::DatabaseTransaction,
-        space_id: &str,
-        ordered_unique: &[&str],
-    ) -> Result<Vec<String>, DbError> {
+        let txn = self.conn().begin().await?;
         let mut existing_members: HashSet<String> = HashSet::with_capacity(ordered_unique.len());
         for chunk in ordered_unique.chunks(SPACE_BATCH_CHUNK) {
             let found: Vec<String> = space_item::Entity::find()
@@ -239,7 +149,7 @@ impl LibraryDb {
                 .filter(space_item::Column::SpaceId.eq(space_id))
                 .filter(space_item::Column::ItemId.is_in(chunk.iter().copied()))
                 .into_tuple::<String>()
-                .all(txn)
+                .all(&txn)
                 .await?;
             existing_members.extend(found);
         }
@@ -255,40 +165,9 @@ impl LibraryDb {
             space_item::Entity::delete_many()
                 .filter(space_item::Column::SpaceId.eq(space_id))
                 .filter(space_item::Column::ItemId.is_in(chunk.iter().map(String::as_str)))
-                .exec(txn)
+                .exec(&txn)
                 .await?;
         }
-        Ok(changed)
-    }
-
-    pub async fn remove_many_from_space(
-        &self,
-        space_id: &str,
-        item_ids: &[String],
-    ) -> Result<Vec<String>, DbError> {
-        if item_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let Some(sp) = space::Entity::find_by_id(space_id.to_owned())
-            .one(self.conn())
-            .await?
-        else {
-            return Ok(Vec::new());
-        };
-
-        let mut seen: HashSet<&str> = HashSet::with_capacity(item_ids.len());
-        let ordered_unique: Vec<&str> = item_ids
-            .iter()
-            .map(String::as_str)
-            .filter(|id| seen.insert(*id))
-            .collect();
-
-        let txn = self.conn().begin().await?;
-        let changed = if sp.kind == "smart" {
-            Self::exclude_many_from_smart_space(&txn, space_id, &ordered_unique).await?
-        } else {
-            Self::delete_many_from_regular_space(&txn, space_id, &ordered_unique).await?
-        };
         txn.commit().await?;
         Ok(changed)
     }
@@ -305,43 +184,6 @@ impl LibraryDb {
     pub async fn item_spaces(&self, item_id: &str) -> Result<Vec<String>, DbError> {
         Ok(space_item::Entity::find()
             .filter(space_item::Column::ItemId.eq(item_id))
-            .all(self.conn())
-            .await?
-            .into_iter()
-            .map(|r| r.space_id)
-            .collect())
-    }
-
-    /// What a Smart Space collects, or `None` for a Regular Space or an unknown id.
-    ///
-    /// A Smart Space has no stored members: `inkling-search` runs this each time it loads.
-    pub async fn smart_space(&self, space_id: &str) -> Result<Option<SmartSpace>, DbError> {
-        let Some(sp) = space::Entity::find_by_id(space_id.to_owned())
-            .one(self.conn())
-            .await?
-        else {
-            return Ok(None);
-        };
-        if parse_kind(&sp.kind) != SpaceKind::Smart {
-            return Ok(None);
-        }
-        let excluded = space_exclusion::Entity::find()
-            .filter(space_exclusion::Column::SpaceId.eq(space_id))
-            .all(self.conn())
-            .await?
-            .into_iter()
-            .map(|row| row.item_id)
-            .collect();
-        Ok(Some(SmartSpace {
-            name: sp.name,
-            query: serde_json::from_str(&sp.query).unwrap_or_default(),
-            excluded,
-        }))
-    }
-
-    pub async fn item_space_exclusions(&self, item_id: &str) -> Result<Vec<String>, DbError> {
-        Ok(space_exclusion::Entity::find()
-            .filter(space_exclusion::Column::ItemId.eq(item_id))
             .all(self.conn())
             .await?
             .into_iter()

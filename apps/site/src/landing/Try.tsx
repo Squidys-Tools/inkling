@@ -21,8 +21,8 @@ export function Try() {
           Try the <em {...stylex.props(type.accent)}>real thing.</em>
         </h2>
         <p {...stylex.props(type.body, styles.lede)}>
-          Try inkling right here with a sample library. Search, browse Piles and Trails, open cards,
-          or add your own notes.
+          Try inkling right here with a sample library. Search, browse Piles, open cards, or add
+          your own notes.
         </p>
       </div>
       <div {...stylex.props(column.wrap, styles.stage)}>

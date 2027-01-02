@@ -137,10 +137,6 @@ async fn run_parity_scenarios(
             rt_handle,
         ))
         .await?,
-        Box::pin(parity::scenario_smart_trail_live_query_edit_and_reload(
-            rt_handle,
-        ))
-        .await?,
         Box::pin(parity::scenario_detail_prev_next_and_related_jump(
             rt_handle,
         ))

@@ -206,23 +206,13 @@ impl LibraryServiceImpl {
         })
     }
 
-    pub(super) async fn handle_list_item_space_exclusions(
+    /// Still in the contract, but only a saved search could keep an item out.
+    pub(super) fn handle_list_item_space_exclusions(
         &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, pb::ListItemSpaceExclusionsRequest>,
+        ctx: &RequestContext,
     ) -> ServiceResult<pb::ListItemSpaceExclusionsResponse> {
-        let _ = authorize_state(&self.state, &ctx)?;
-        let req = request.to_owned_message();
-        let space_ids = self
-            .state
-            .db
-            .item_space_exclusions(&req.item_id)
-            .await
-            .map_err(db_err)?;
-        Response::ok(pb::ListItemSpaceExclusionsResponse {
-            space_ids,
-            ..Default::default()
-        })
+        let _ = authorize_state(&self.state, ctx)?;
+        Response::ok(pb::ListItemSpaceExclusionsResponse::default())
     }
 
     pub(super) async fn handle_wait_for_idle_jobs(
@@ -297,6 +287,7 @@ impl LibraryServiceImpl {
         )
         .await
         .map_err(sync_err)?;
+        crate::earlier::trails_to_piles(&self.state).await;
         self.state.emit(LibraryChange::LibraryReplaced {});
         Response::ok(pb::ImportLibraryResponse {
             imported: report.imported_items,

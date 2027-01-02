@@ -31,7 +31,7 @@ The primary experience is a Windows desktop application used during browsing, re
 - Support URLs, articles, images, screenshots, PDFs, notes, quotes, and video links.
 - Render specialized card types rather than generic bookmarks.
 - Provide exact, OCR, structured, semantic, and visual search over local content.
-- Provide Piles, filled by hand, and Trails, which update themselves from a saved search.
+- Provide Piles, filled by hand.
 - Provide article reading and a full-page note editor.
 - Process locally and support CPU-only operation.
 
@@ -44,7 +44,6 @@ The primary experience is a Windows desktop application used during browsing, re
 ## Evidence on Hand
 
 - Product behavior specification: [product-behavior.md](product-behavior.md)
-- Visual system: [design.md](design.md)
 - Technical decisions: [tech-stack.md](tech-stack.md)
 - Benchmark corpus and harness: [benchmarks/README.md](../benchmarks/README.md)
 

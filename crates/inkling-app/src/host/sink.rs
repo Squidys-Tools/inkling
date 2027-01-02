@@ -15,10 +15,9 @@ use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
 use inkling_db::{DbError, LibraryDb};
 use inkling_jobs::files::{MAX_FILE_BYTES, NewFile, save_file};
 use inkling_protocol::{
-    CardScope, LastLinkImport, LibraryCard, LinkImportUndo, SimilarityBy, Space, SpaceColor,
-    SpaceQuery,
+    LastLinkImport, LibraryCard, LinkImportUndo, SimilarityBy, Space, SpaceColor,
 };
-use inkling_search::{SearchOptions, search_library, space_page};
+use inkling_search::{SearchOptions, search_library};
 use inkling_server::extension::ExtensionAccess;
 use inkling_server::state::AppState;
 use inkling_updater::UpdateController;
@@ -32,7 +31,7 @@ use crate::{folders, links, screen};
 
 /// How long typing must rest before a search also looks by meaning.
 const SEARCH_PAUSE: Duration = Duration::from_millis(250);
-/// The most matches one search or Trail shows.
+/// The most matches one search shows.
 const SEARCH_LIMIT: u32 = 200;
 /// More than the panel shows, so that trashed items leave enough behind.
 const SIMILAR_LIMIT: u32 = 12;
@@ -108,22 +107,6 @@ fn backup_age(millis: i64, items: u64) -> String {
     };
     let noun = if items == 1 { "item" } else { "items" };
     format!("Last backup {when} · {items} {noun}")
-}
-
-/// Reads what a Trail holds now and queues it for the window.
-async fn answer_trail(
-    db: &LibraryDb,
-    embedder: &Arc<dyn Embedder>,
-    answers: &Mutex<Vec<LibraryAnswer>>,
-    space_id: String,
-) {
-    let scope = CardScope::Space {
-        space_id: space_id.clone(),
-    };
-    if let Ok(page) = space_page(db, Some(embedder), &scope, None, SEARCH_LIMIT).await {
-        let ids = page.cards.into_iter().map(|card| card.id).collect();
-        deliver(answers, LibraryAnswer::Trail { space_id, ids });
-    }
 }
 
 /// Saves one dropped file and returns its card.
@@ -251,18 +234,6 @@ impl PersistenceSink for LiveDesktopSink {
                 let ids = cards.into_iter().map(|card| card.id).collect();
                 deliver(&answers, LibraryAnswer::Query { query, ids });
             }
-        });
-    }
-
-    fn request_trail(&self, space_id: &str) {
-        let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
-        let answers = Arc::clone(&self.answers);
-        let space_id = space_id.to_owned();
-        // A Trail just made or edited may still be on its way to the database.
-        let written = self.inner.flushed();
-        self.handle.spawn(async move {
-            written.await;
-            answer_trail(&db, &embedder, &answers, space_id).await;
         });
     }
 
@@ -402,10 +373,6 @@ impl PersistenceSink for LiveDesktopSink {
     fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>) {
         self.inner.update_space(id, name, color);
     }
-    fn update_space_query(&self, id: &str, query: &SpaceQuery) {
-        self.inner.update_space_query(id, query);
-        self.request_trail(id);
-    }
     fn delete_space(&self, id: &str) {
         self.inner.delete_space(id);
     }
@@ -529,8 +496,9 @@ impl PersistenceSink for LiveDesktopSink {
             let report = inkling_sync::import_library(&self.db, &self.paths, folder)
                 .await
                 .map_err(|err| format!("Restore failed: {err}"))?;
+            inkling_server::trails_to_piles(&self.state).await;
             let summary = format!(
-                "Restored {} items and {} Piles and Trails. {} items were already here.",
+                "Restored {} items and {} Piles. {} items were already here.",
                 report.imported_items, report.imported_spaces, report.skipped_duplicate_items
             );
             Ok((summary, snapshot_from_db(&self.db).await?))

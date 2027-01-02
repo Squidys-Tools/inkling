@@ -1,13 +1,12 @@
 //! End-to-end QA scenarios covering desktop parity features: `>` Command Palette,
 //! Undo Pile delete with membership restoration, Trash Restore-All & Delete Forever,
-//! live Trail filter query editing, Detail Prev/Next + Inspector Related jump,
+//! Detail Prev/Next + Inspector Related jump,
 //! and starter sample detection & removal.
 
 use std::time::{Duration, Instant};
 
 use inkling_app::state::{ModalKind, Route};
 use inkling_protocol::rpc::CreateNoteInput;
-use inkling_protocol::{ItemKind, SpaceKind};
 use inkling_rune_kit::InklingThemeMode;
 use rune::{Key, Mods, TextEdit};
 
@@ -205,66 +204,6 @@ pub(super) async fn scenario_trash_restore_all_and_delete_forever(
         details: format!(
             "trash_before={trash_before} restored_all={restored_all} deleted_forever={permanently_deleted}"
         ),
-        audit,
-    })
-}
-
-/// Verifies creating a Trail (Smart Space), editing its filter query inline,
-/// seeing live re-filtering, and confirming the updated query survives SQLite reload.
-pub(super) async fn scenario_smart_trail_live_query_edit_and_reload(
-    rt_handle: &tokio::runtime::Handle,
-) -> Result<ScenarioResult, String> {
-    let t0 = Instant::now();
-    let ws = QaWorkspace::create(FixtureKind::Demo).await?;
-    let app = ws.load_app(rt_handle.clone()).await?;
-    let mut drv = QaDriver::new(app, (1440.0, 900.0));
-
-    drv.click_key("sidebar-new-trail-btn")
-        .map_err(|e| e.to_string())?;
-    drv.act(|s| {
-        s.new_space.name = TextEdit::new("Cedar Research");
-        s.new_space.kind = SpaceKind::Smart;
-        s.new_space.smart_kind = Some(ItemKind::Note);
-    });
-    drv.click_key("new-space-submit-btn")
-        .map_err(|e| e.to_string())?;
-
-    let trail_id = match &drv.rt.state.route {
-        Route::Space(id) => id.clone(),
-        other => return Err(format!("expected Route::Space, got {other:?}")),
-    };
-
-    let audit = audit_runtime_with_peers(
-        &drv.rt,
-        drv.viewport,
-        &[
-            "space-smart-query-row",
-            "space-query-input",
-            "space-query-save-btn",
-        ],
-        &[],
-    );
-
-    drv.act(|s| {
-        s.space_smart_query = TextEdit::new("joinery");
-    });
-    drv.click_key("space-query-save-btn")
-        .map_err(|e| e.to_string())?;
-    tokio::time::sleep(Duration::from_millis(120)).await;
-
-    let narrowed_count = drv.rt.state.current_visible_cards().len();
-    let reloaded = ws.load_app(rt_handle.clone()).await?;
-    let persisted_query = reloaded
-        .library
-        .space_by_id(&trail_id)
-        .and_then(|sp| sp.query.text.as_deref())
-        .is_some_and(|q| q == "joinery");
-
-    Ok(ScenarioResult {
-        name: "smart_trail_live_query_edit_and_reload".to_owned(),
-        passed: audit.is_clean() && narrowed_count == 1 && persisted_query,
-        duration_ms: t0.elapsed().as_millis(),
-        details: format!("narrowed_count={narrowed_count} persisted_query={persisted_query}"),
         audit,
     })
 }

@@ -30,7 +30,7 @@ use inkling_app_state::state::{AiApps, SettingsState};
 use inkling_core::LibraryPaths;
 use inkling_core::logging::LOG_FILE;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
-use inkling_protocol::{CAPTURE_RECEIVER_PORTS, SpaceKind};
+use inkling_protocol::CAPTURE_RECEIVER_PORTS;
 use rune::{AppHandle, QuitCleanup, Tx, Waker, WindowPlacement};
 
 use crate::folders;
@@ -218,7 +218,8 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         Err(err) => return Err(err),
     };
 
-    // The cards are read once, so an earlier library has to be in first.
+    // The cards are read once, so an earlier library has to be in first, and its Trails
+    // made into Piles.
     runtime.block_on(host.earlier_library_brought_over());
 
     // Listen before reading, so a save that lands in between is not missed.
@@ -246,13 +247,6 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
 
     let (feed_sender, feed) = BackendFeed::channel();
     let no_overlay = Arc::new(AtomicBool::new(false));
-    let trails: Vec<String> = app
-        .library
-        .spaces
-        .iter()
-        .filter(|space| space.kind == SpaceKind::Smart)
-        .map(|space| space.id.clone())
-        .collect();
     let sink = LiveDesktopSink::new(
         SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle()),
         host.state.db.clone(),
@@ -268,10 +262,6 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     .with_login_switch(login)
     .with_connector(connector);
     app.settings.last_backup_label = sink.last_backup();
-    // The sidebar counts each Trail by what its search finds, not by its words alone.
-    for trail in &trails {
-        sink.request_trail(trail);
-    }
     // The updater starts on Stable and checks on its own, so hand it the app's channel.
     if app.settings.update_channel != channel {
         app.settings.update_channel = channel;

@@ -31,7 +31,7 @@ impl InklingApp {
 
     fn add_picture(&mut self, png: &[u8]) {
         if let Some(ref sink) = self.persistence {
-            sink.add_file_bytes("Pasted image.png", png, self.active_regular_space_id());
+            sink.add_file_bytes("Pasted image.png", png, self.active_space_id());
         } else {
             self.toast = Some(ToastNotice::error("No local library to add files to."));
         }

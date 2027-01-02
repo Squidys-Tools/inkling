@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use inkling_protocol::{ImportedFrom, ItemKind, LibraryCard, Space, SpaceKind};
+use inkling_protocol::{ImportedFrom, ItemKind, LibraryCard, Space};
 
 /// Grid card density preset (Small = dense, Medium = balanced default, Large = gallery).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -114,11 +114,6 @@ impl KindFilter {
 pub enum LibraryAnswer {
     /// Matches by words and by meaning, best first.
     Query { query: String, ids: Vec<String> },
-    /// What a Trail's saved search holds now.
-    Trail {
-        space_id: String,
-        ids: HashSet<String>,
-    },
     /// A file that was added, and the Pile it joined.
     Added {
         card: Box<LibraryCard>,
@@ -152,12 +147,8 @@ pub struct LibraryStore {
     pub imports: HashMap<String, ImportedFrom>,
     pub spaces: Vec<Space>,
     pub space_members: HashMap<String, HashSet<String>>,
-    /// Items the person took out of each Trail.
-    pub trail_exclusions: HashMap<String, HashSet<String>>,
     /// The latest answer to a search: its text, and its matches best first.
     pub found: Option<(String, Vec<String>)>,
-    /// What each Trail holds, for the Trails the library has answered.
-    pub trails: HashMap<String, HashSet<String>>,
     /// The latest answer to what is like an item: its id, and the others closest first.
     pub similar: Option<(String, Vec<String>)>,
     /// The article being read with its shape: its id and its Markdown.
@@ -198,9 +189,6 @@ impl LibraryStore {
     pub fn take_answer(&mut self, answer: LibraryAnswer) {
         match answer {
             LibraryAnswer::Query { query, ids } => self.found = Some((query, ids)),
-            LibraryAnswer::Trail { space_id, ids } => {
-                self.trails.insert(space_id, ids);
-            }
             LibraryAnswer::Similar { id, ids } => self.similar = Some((id, ids)),
             LibraryAnswer::Article { id, markdown, .. } => match markdown {
                 Some(markdown) => self.formatted = Some((id, markdown)),
@@ -234,7 +222,7 @@ impl LibraryStore {
         self.spaces.iter().find(|s| s.id == id)
     }
 
-    /// Computes member count for a Space (regular membership or smart query).
+    /// How many items outside the Trash a Space holds.
     #[must_use]
     pub fn space_count(&self, space: &Space) -> usize {
         self.cards
@@ -243,43 +231,12 @@ impl LibraryStore {
             .count()
     }
 
-    /// Whether the person took this item out of the Trail.
-    #[must_use]
-    pub fn excluded_from(&self, trail: &str, id: &str) -> bool {
-        self.trail_exclusions
-            .get(trail)
-            .is_some_and(|ids| ids.contains(id))
-    }
-
-    /// Evaluates whether a card belongs to `space`.
+    /// Whether `card` is in `space`.
     #[must_use]
     pub fn card_in_space(&self, card: &LibraryCard, space: &Space) -> bool {
-        match space.kind {
-            SpaceKind::Regular => self
-                .space_members
-                .get(&space.id)
-                .is_some_and(|set| set.contains(&card.id)),
-            SpaceKind::Smart => {
-                if self.excluded_from(&space.id, &card.id) {
-                    return false;
-                }
-                if let Some(ids) = self.trails.get(&space.id) {
-                    return ids.contains(&card.id);
-                }
-                if let Some(ref q_kind) = space.query.kind
-                    && ItemKind::parse_or_default(&card.kind) != ItemKind::parse_or_default(q_kind)
-                {
-                    return false;
-                }
-                if let Some(ref q_text) = space.query.text {
-                    let needle = q_text.trim();
-                    if !needle.is_empty() {
-                        return self.card_matches_needle(card, needle);
-                    }
-                }
-                true
-            }
-        }
+        self.space_members
+            .get(&space.id)
+            .is_some_and(|set| set.contains(&card.id))
     }
 
     /// Zero-allocation case-insensitive field scan checking whether any searchable field on

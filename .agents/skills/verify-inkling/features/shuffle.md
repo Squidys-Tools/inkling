@@ -1,6 +1,6 @@
 # Shuffle
 
-Shuffle is a rediscovery run over active items, never Trash. Starting a run draws up to 20 unique items at random; order is not deterministic active-library order. A run can cover the whole library or one Pile or Trail. Moving through it does not wrap: Previous stops at the first card, and one step past the last card shows a closing card.
+Shuffle is a rediscovery run over active items, never Trash. Starting a run draws up to 20 unique items at random; order is not deterministic active-library order. A run can cover the whole library or one Pile. Moving through it does not wrap: Previous stops at the first card, and one step past the last card shows a closing card.
 
 The stage shows one item at a time with kind, position, title, picture or words, source, and saved date. Controls include Previous, Open item, Add to Pile, Move to Trash or Restore, Next, and Done. Pile rows are `shuffle-pile-<space id>` and their labels say Add to or Remove from that Pile. Trashing advances the run and its toast Undo can bring the item back; if the run later reaches that archived item, the control is Restore. Opening an item and closing detail with Back or Escape preserves the same run and index; navigating to Shuffle again starts a new draw. Done returns to the route Shuffle was started from.
 
@@ -9,7 +9,7 @@ Keyboard: Right or `k` next, Left previous, Enter open, Delete/Backspace or `a` 
 ## User path
 
 - Click `nav-shuffle`, press Ctrl/Cmd+Shift+S or Ctrl/Cmd+2, or use View, Shuffle.
-- Right-click a sidebar Pile or Trail and choose `space-menu-shuffle` for a scoped run.
+- Right-click a sidebar Pile and choose `space-menu-shuffle` for a scoped run.
 - Controls: `shuffle-prev-btn`, `shuffle-open-btn`, `shuffle-pile-btn`, `shuffle-trash-btn` or `shuffle-restore-btn`, `shuffle-next-btn`, `shuffle-done-btn`.
 - Closing card: `shuffle-done-card`, `shuffle-library-btn`, `shuffle-again-btn`.
 
@@ -36,4 +36,4 @@ Use fixture `demo`.
 
 ## Left out
 
-Do not use one exact card order as a pixel oracle; the run is random. Prove control behavior, uniqueness, position, and changed item identity. Scoped Trail shuffle depends on the same Trail membership limits as search; the interactive fixture has no backend job worker or embedding model.
+Do not use one exact card order as a pixel oracle; the run is random. Prove control behavior, uniqueness, position, and changed item identity.

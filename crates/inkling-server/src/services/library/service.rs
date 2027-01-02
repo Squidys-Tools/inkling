@@ -311,9 +311,9 @@ impl pb::LibraryService for LibraryServiceImpl {
     async fn list_item_space_exclusions(
         &self,
         ctx: RequestContext,
-        request: ServiceRequest<'_, pb::ListItemSpaceExclusionsRequest>,
+        _request: ServiceRequest<'_, pb::ListItemSpaceExclusionsRequest>,
     ) -> ServiceResult<pb::ListItemSpaceExclusionsResponse> {
-        self.handle_list_item_space_exclusions(ctx, request).await
+        self.handle_list_item_space_exclusions(&ctx)
     }
 
     async fn wait_for_idle_jobs(

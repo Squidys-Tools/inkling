@@ -121,13 +121,6 @@ pub static SPACE: Icon = Icon {
     body: r#"<path d="M2.5 4.5C2.5 3.9 3 3.5 3.5 3.5H6.4L7.7 4.9H12.5C13.1 4.9 13.5 5.4 13.5 5.9V11.5C13.5 12.1 13.1 12.5 12.5 12.5H3.5C3 12.5 2.5 12.1 2.5 11.5V4.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"/>"#,
 };
 
-/// Smart Space sparkles icon.
-pub static SPARKLES: Icon = Icon {
-    name: "inkling-sparkles",
-    view: 16.0,
-    body: r#"<path d="M8 2.2L9.2 6.2L13.2 7.4L9.2 8.6L8 12.6L6.8 8.6L2.8 7.4L6.8 6.2L8 2.2Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" fill="none"/>"#,
-};
-
 /// Sidebar toggle icon.
 pub static SIDEBAR: Icon = Icon {
     name: "inkling-sidebar",

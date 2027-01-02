@@ -1,11 +1,14 @@
-//! Space repository split into CRUD operations, membership/exclusions, and tests.
+//! Space repository split into CRUD operations, membership, the Trails left in older
+//! libraries, and tests.
 
 mod crud;
 mod membership;
+mod trails;
 
 #[cfg(test)]
 mod tests;
 
-pub use crud::{DeletedSpaceSnapshot, SmartSpace};
+pub use crud::DeletedSpaceSnapshot;
+pub use trails::{Trail, TrailQuery};
 
-use crud::{SPACE_BATCH_CHUNK, parse_kind};
+use crud::SPACE_BATCH_CHUNK;

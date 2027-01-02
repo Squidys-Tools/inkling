@@ -7,7 +7,7 @@ use inkling_app::state::InklingApp;
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput, CreateSpaceInput};
-use inkling_protocol::{ItemKind, SpaceColor, SpaceKind, SpaceQuery};
+use inkling_protocol::{ItemKind, SpaceColor};
 use tempfile::TempDir;
 
 /// Standard deterministic QA fixture profiles.
@@ -177,8 +177,6 @@ async fn seed_demo_into_db(db: &LibraryDb) -> Result<(), String> {
             .create_space(CreateSpaceInput {
                 name: space.name.clone(),
                 color: Some(space.color),
-                query: Some(space.query.clone()),
-                kind: Some(space.kind),
             })
             .await
             .map_err(|e| format!("create demo space {}: {e}", space.name))?;
@@ -199,8 +197,9 @@ async fn seed_demo_into_db(db: &LibraryDb) -> Result<(), String> {
 }
 
 async fn seed_stress_into_db(db: &LibraryDb, count: usize) -> Result<(), String> {
+    let mut notes = Vec::with_capacity(count);
     for i in 0..count {
-        db.create_note(CreateNoteInput {
+        let note = db.create_note(CreateNoteInput {
             title: Some(format!("Stress Library Entry #{i:04}")),
             body: format!(
                 "Deterministic stress fixture item {i} testing multi-column shortest-lane masonry stability and search token zebra{i}."
@@ -210,19 +209,21 @@ async fn seed_stress_into_db(db: &LibraryDb, count: usize) -> Result<(), String>
         })
         .await
         .map_err(|e| format!("insert stress item {i}: {e}"))?;
+        notes.push(note.detail.id);
     }
     for (idx, color) in SpaceColor::ALL.into_iter().enumerate() {
-        db.create_space(CreateSpaceInput {
-            name: format!("Collection {}", idx + 1),
-            color: Some(color),
-            kind: Some(SpaceKind::Smart),
-            query: Some(SpaceQuery {
-                kind: Some(ItemKind::Note.as_str().to_owned()),
-                ..SpaceQuery::default()
-            }),
-        })
-        .await
-        .map_err(|e| format!("create stress space {idx}: {e}"))?;
+        let space = db
+            .create_space(CreateSpaceInput {
+                name: format!("Collection {}", idx + 1),
+                color: Some(color),
+            })
+            .await
+            .map_err(|e| format!("create stress space {idx}: {e}"))?;
+        for note in &notes {
+            db.add_to_space(&space.id, note)
+                .await
+                .map_err(|e| format!("fill stress space {idx}: {e}"))?;
+        }
     }
     Ok(())
 }

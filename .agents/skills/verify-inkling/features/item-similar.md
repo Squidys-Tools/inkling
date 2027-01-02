@@ -22,7 +22,7 @@ Use fixture `demo` for fallback behavior.
 
 ## Automated coverage
 
-- `cargo test -p inkling-app host::tests::searches_and_trails_find_a_note_by_meaning`: controlled semantic search/Similar plumbing. It exercises a text answer after an empty image result, but does not prove image preference when both image and text matches exist.
+- `cargo test -p inkling-app host::tests::a_search_finds_a_note_by_meaning`: controlled semantic search/Similar plumbing. It exercises a text answer after an empty image result, but does not prove image preference when both image and text matches exist.
 - The image-first/text-when-empty preference is implemented in `crates/inkling-app/src/host/sink.rs` but has no dedicated current positive integration test. Add or run focused backend coverage when changing that branch; do not cite nonexistent test names.
 - There are no dedicated current `inkling-app-state` tests for the local `similar_cards` fallback. Scoring order and exclusion of self/archived items are not independently covered; say so when changing them.
 - `inkling-qa run`: `detail_prev_next_and_related_jump` covers clicking a Similar row and moving through detail.

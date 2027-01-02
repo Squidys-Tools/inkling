@@ -88,8 +88,6 @@ async fn preserves_space_order_and_colors_across_export_import_round_trip() {
         .create_space(CreateSpaceInput {
             name: "Reading".to_owned(),
             color: Some(SpaceColor::Orange),
-            query: None,
-            kind: None,
         })
         .await
         .expect("first space");
@@ -97,8 +95,6 @@ async fn preserves_space_order_and_colors_across_export_import_round_trip() {
         .create_space(CreateSpaceInput {
             name: "Design".to_owned(),
             color: Some(SpaceColor::Purple),
-            query: None,
-            kind: None,
         })
         .await
         .expect("second space");
@@ -106,8 +102,6 @@ async fn preserves_space_order_and_colors_across_export_import_round_trip() {
         .create_space(CreateSpaceInput {
             name: "Recipes".to_owned(),
             color: Some(SpaceColor::Green),
-            query: None,
-            kind: None,
         })
         .await
         .expect("third space");

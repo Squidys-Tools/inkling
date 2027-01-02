@@ -10,14 +10,15 @@ use inkling_app_state::{
 };
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
+use inkling_protocol::ItemKind;
 use inkling_protocol::rpc::CreateSpaceInput;
-use inkling_protocol::{ItemKind, SpaceKind};
 use inkling_screenshots::capture::{Choice, Display, Frame, GrabError, ScreenHost};
 use inkling_server::extension::ExtensionAccess;
 use inkling_server::state::AppState;
 use inkling_updater::{
     UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase, UpdateState,
 };
+use sea_orm::ConnectionTrait as _;
 
 use super::sink::LiveDesktopSink;
 use super::updates::show_update;
@@ -245,8 +246,6 @@ fn a_screenshot_lands_in_the_space_that_was_open() {
         .block_on(state.db.create_space(CreateSpaceInput {
             name: "Shots".to_owned(),
             color: None,
-            query: None,
-            kind: Some(SpaceKind::Regular),
         }))
         .expect("space");
     app.toast = None;
@@ -322,8 +321,77 @@ async fn note_meaning(db: &LibraryDb, title: &str, body: &str, vector: &[f32]) -
     note.detail.id
 }
 
+/// Writes a library as an earlier version left it: a note, and a Trail that finds it.
+async fn library_with_a_trail(folder: &std::path::Path, trail: &str, word: &str) -> LibraryDb {
+    let (db, _) = SqlitePersistenceSink::load_library_store(folder)
+        .await
+        .expect("library");
+    db.create_note(inkling_protocol::rpc::CreateNoteInput {
+        title: Some(format!("All about {word}")),
+        body: String::new(),
+        metadata: None,
+        sample: None,
+    })
+    .await
+    .expect("note");
+    db.conn()
+        .execute_unprepared(&format!(
+            "INSERT INTO spaces (id, name, color, query, kind, position, created_at, updated_at)
+             VALUES ('{trail}', '{trail}', 'green', '{{\"text\":\"{word}\"}}', 'smart', 0, 1, 1)"
+        ))
+        .await
+        .expect("trail");
+    db
+}
+
 #[test]
-fn searches_and_trails_find_a_note_by_meaning() {
+fn trails_open_as_piles_from_the_library_and_from_a_backup() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (library, elsewhere) = (dir.path().join("library"), dir.path().join("elsewhere"));
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let backup = runtime.block_on(async {
+        library_with_a_trail(&library, "ferries", "ferry").await;
+        let other = library_with_a_trail(&elsewhere, "kilns", "kiln").await;
+        inkling_sync::export_library(
+            &other,
+            &LibraryPaths::new(&elsewhere),
+            &dir.path().join("backups"),
+            0,
+        )
+        .await
+        .expect("export")
+    });
+
+    let args = DesktopArgs {
+        library: Some(library),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let (session, mut app) = boot(&args);
+    assert_eq!(app.library.space_members["ferries"].len(), 1);
+
+    app.restore_library_backup(std::path::Path::new(&backup.directory));
+    assert!(
+        app.toast.as_ref().is_some_and(|toast| !toast.is_error),
+        "{:?}",
+        app.toast
+    );
+    assert_eq!(app.library.cards.len(), 2);
+    for (pile, word) in [("ferries", "ferry"), ("kilns", "kiln")] {
+        let held = &app.library.space_members[pile];
+        assert_eq!(held.len(), 1, "{pile}");
+        let card = held.iter().next().and_then(|id| app.library.card_by_id(id));
+        let title = card.and_then(|card| card.title.clone());
+        assert_eq!(title, Some(format!("All about {word}")));
+    }
+
+    session.shutdown();
+}
+
+#[test]
+fn a_search_finds_a_note_by_meaning() {
     let dir = tempfile::tempdir().expect("tempdir");
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     let embedder: Arc<dyn Embedder> = Arc::new(Meanings);
@@ -349,20 +417,6 @@ fn searches_and_trails_find_a_note_by_meaning() {
         )
         .await
         .expect("vector");
-        db.create_space_with_id(
-            "kitchen".to_owned(),
-            inkling_protocol::rpc::CreateSpaceInput {
-                name: "Kitchen".to_owned(),
-                color: None,
-                query: Some(inkling_protocol::SpaceQuery {
-                    kind: None,
-                    text: Some("baking bread".to_owned()),
-                }),
-                kind: Some(SpaceKind::Smart),
-            },
-        )
-        .await
-        .expect("trail");
         // Shares no word with the first note, only its meaning.
         let loaf = note_meaning(&db, "Crumb", "Open and glossy.", &vector).await;
         (db, (note.detail.id, loaf))
@@ -383,27 +437,22 @@ fn searches_and_trails_find_a_note_by_meaning() {
 
     sink.request_search("sourdough");
     sink.request_search("baking bread");
-    sink.request_trail("kitchen");
     sink.request_similar(&starter.0);
     let mut answers = Vec::new();
     for _ in 0..100 {
         answers.extend(sink.take_answers());
-        if answers.len() == 3 {
+        if answers.len() == 2 {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
 
     // Only the latest search is answered, and no word of it is in the note.
-    assert_eq!(answers.len(), 3, "{answers:?}");
+    assert_eq!(answers.len(), 2, "{answers:?}");
     for answer in answers {
         match answer {
             LibraryAnswer::Query { query, ids } => {
                 assert_eq!(query, "baking bread");
-                assert_eq!(ids.len(), 2);
-            }
-            LibraryAnswer::Trail { space_id, ids } => {
-                assert_eq!(space_id, "kitchen");
                 assert_eq!(ids.len(), 2);
             }
             LibraryAnswer::Similar { id, ids } => {

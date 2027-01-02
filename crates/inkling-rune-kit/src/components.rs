@@ -58,22 +58,18 @@ pub fn space_dot(color: SpaceColor, size: f32, k: &Kit) -> El {
         .fill(t.space.for_space(color))
 }
 
-/// Compact 20x20 rounded-square sidebar tile for a Pile or Trail.
+/// Compact 20x20 rounded-square sidebar tile for a Pile.
 #[must_use]
-pub fn space_tile(color: SpaceColor, is_smart: bool, k: &Kit) -> El {
+pub fn space_tile(color: SpaceColor, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let hue = t.space.for_space(color);
-    let tile = row()
+    row()
         .size(20.0, 20.0)
         .radius(6.0)
         .center()
         .fill(t.sunken)
-        .border(1.0, hue);
-    if is_smart {
-        tile.child(icon(&icons::SPARKLES, 11.0).color(hue))
-    } else {
-        tile.child(el().size(6.0, 6.0).radius(3.0).fill(hue))
-    }
+        .border(1.0, hue)
+        .child(el().size(6.0, 6.0).radius(3.0).fill(hue))
 }
 
 /// Returns the canonical vector [`Icon`] for an [`ItemKind`].

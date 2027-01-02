@@ -467,7 +467,11 @@ mod tests {
         let spaces = db.list_spaces().await.expect("spaces");
         let names: Vec<&str> = spaces.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["Keepers", "Pictures"]);
-        assert_eq!(spaces[1].query.kind.as_deref(), Some("Image"));
+        // Still a Trail, with what it searches for, until it is made a Pile.
+        let trails = db.trails().await.expect("trails");
+        assert_eq!(trails.len(), 1);
+        assert_eq!(trails[0].id, spaces[1].id);
+        assert_eq!(trails[0].query.kind.as_deref(), Some("Image"));
         for (sql, expected) in [
             ("SELECT COUNT(*) AS n FROM space_items", 2),
             ("SELECT COUNT(*) AS n FROM space_exclusions", 1),

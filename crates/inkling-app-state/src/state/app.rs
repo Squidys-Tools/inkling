@@ -7,7 +7,7 @@ use inkling_mascot_wasm::figure::{FigureEngine, FigureExpressionId, FigureStateI
 use inkling_rune_kit::BlotLive;
 
 use super::blot::BlotMotion;
-use inkling_protocol::{ItemKind, LibraryCard, Space, SpaceKind};
+use inkling_protocol::{ItemKind, LibraryCard, Space};
 use inkling_rune_kit::InklingThemeMode;
 use rune::TextEdit;
 use rune_kit::StageZoom;
@@ -44,12 +44,11 @@ pub struct ToastNotice {
     pub refile: Option<Refile>,
 }
 
-/// A Pile or Trail just deleted, kept for Undo.
+/// A Pile just deleted, kept for Undo.
 #[derive(Debug, Clone)]
 pub struct DeletedSpace {
     pub space: Space,
     pub members: HashSet<String>,
-    pub excluded: HashSet<String>,
 }
 
 /// Items just put in a Pile, or just taken out of one.
@@ -171,7 +170,6 @@ pub struct InklingApp {
     pub reader_mode: bool,
     pub bom_search: TextEdit,
     pub space_rename: TextEdit,
-    pub space_smart_query: TextEdit,
     /// Words in the grid's add tile, kept until they are saved.
     pub add_tile: TextEdit,
     /// Wheel and pinch movement not yet worth a card size step.
@@ -257,7 +255,6 @@ impl InklingApp {
             reader_mode: false,
             bom_search: TextEdit::new(""),
             space_rename: TextEdit::new(""),
-            space_smart_query: TextEdit::new(""),
             add_tile: TextEdit::new(""),
             pinched: 0.0,
             last_deleted_space: None,
@@ -339,13 +336,9 @@ impl InklingApp {
                 self.shuffle.from = from;
             }
             Route::Space(id) => {
-                let (name, query_text) = self.library.space_by_id(id).map_or_else(
-                    || (String::new(), String::new()),
-                    |sp| (sp.name.clone(), sp.query.text.clone().unwrap_or_default()),
-                );
+                let space = self.library.space_by_id(id);
+                let name = space.map_or("", |space| space.name.as_str());
                 self.space_rename = TextEdit::new(name);
-                self.space_smart_query = TextEdit::new(query_text);
-                self.request_trail(id);
             }
             _ => {}
         }
@@ -920,21 +913,9 @@ impl InklingApp {
     /// Saves dropped files; their cards arrive as the library takes them in.
     pub fn add_files(&mut self, files: &[std::path::PathBuf]) {
         if let Some(ref sink) = self.persistence {
-            sink.add_files(files, self.active_regular_space_id());
+            sink.add_files(files, self.active_space_id());
         } else {
             self.toast = Some(ToastNotice::error("No local library to add files to."));
-        }
-    }
-
-    /// Asks again what a Trail holds; a Pile's members are already loaded.
-    pub(super) fn request_trail(&self, space_id: &str) {
-        if let Some(ref sink) = self.persistence
-            && self
-                .library
-                .space_by_id(space_id)
-                .is_some_and(|space| space.kind == SpaceKind::Smart)
-        {
-            sink.request_trail(space_id);
         }
     }
 

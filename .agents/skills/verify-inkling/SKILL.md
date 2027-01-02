@@ -1,6 +1,6 @@
 ---
 name: verify-inkling
-description: Verify user-visible Inkling desktop changes by driving the native Rust/Rune UI through crates/inkling-qa: isolated SQLite fixtures, keyboard and pointer input, live CPU-rendered PNGs, accessibility and layout audits, and real SQLite persistence. Use for capture, search, Piles and Trails, cards, item detail and editing, settings, themes, menus, trash, shuffle, import, backup, shortcuts, and visual-only layout work. Needs doctor, drive, evidence, and cleanup.
+description: Verify user-visible Inkling desktop changes by driving the native Rust/Rune UI through crates/inkling-qa: isolated SQLite fixtures, keyboard and pointer input, live CPU-rendered PNGs, accessibility and layout audits, and real SQLite persistence. Use for capture, search, Piles, cards, item detail and editing, settings, themes, menus, trash, shuffle, import, backup, shortcuts, and visual-only layout work. Needs doctor, drive, evidence, and cleanup.
 ---
 
 # verify-inkling

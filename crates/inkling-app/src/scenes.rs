@@ -4,7 +4,7 @@ use inkling_app_state::{
     CaptureTab, InklingApp, ModalKind, Route, SettingsTab, UpdateNotice, UpdateStage,
     demo_library_store,
 };
-use inkling_protocol::{Space, SpaceColor, SpaceKind, SpaceQuery};
+use inkling_protocol::{Space, SpaceColor};
 use inkling_rune_kit::InklingThemeMode;
 
 /// A named headless scene hook (`scene_name`, `setup_fn`).
@@ -167,24 +167,29 @@ pub const SCENES: &[SceneEntry] = &[
         s.library = demo_library_store();
         s.pictures.preload_samples();
         s.set_theme(InklingThemeMode::Dark);
+        let members = s
+            .library
+            .cards
+            .iter()
+            .filter(|card| s.library.card_matches_needle(card, "kyoto"))
+            .map(|card| card.id.clone())
+            .collect();
+        s.library
+            .space_members
+            .insert("space-kyoto".to_owned(), members);
         s.library.spaces.insert(
             0,
             Space {
-                id: "trail-kyoto".to_owned(),
+                id: "space-kyoto".to_owned(),
                 name: "Kyoto".to_owned(),
                 color: SpaceColor::Green,
-                kind: SpaceKind::Smart,
-                query: SpaceQuery {
-                    text: Some("kyoto".to_owned()),
-                    ..SpaceQuery::default()
-                },
                 position: 0,
                 created_at: 1_765_000_000_000,
                 updated_at: 1_765_000_000_000,
                 item_count: None,
             },
         );
-        s.navigate(Route::Space("trail-kyoto".to_owned()));
+        s.navigate(Route::Space("space-kyoto".to_owned()));
     }),
     ("site-searchkyoto", |s| {
         s.library = demo_library_store();
